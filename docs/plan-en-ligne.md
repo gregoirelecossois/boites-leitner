@@ -1,6 +1,6 @@
 # Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
 
-Plan rédigé le 4 décembre 2026. **Étape 1 faite** (branche `feat/etape1-volume`) ; choix du § 7 validés.
+Plan rédigé le 4 décembre 2026. **Étapes 1 et 2 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
 
 **Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
 l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
@@ -105,9 +105,21 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    ménage des images orphelines au démarrage ; la sauvegarde JSON (version 2) embarque les images.
    Mesuré : photo réelle 30 → 7 Ko, photo très bruitée 330 → 108 Ko, carte 347 → 6 Ko hors image.
    Pas de conversion des cartes existantes : ce n'étaient que des exemples.
-2. **API atelier** — schéma, `api/leitner.js`, plafonds, purge ; testé avec PGlite. Ajout de
-   `leitner.js` à `FICHIERS_SUIVIS` et à la ligne `curl` du README. Relever au passage le
-   commentaire « 100 Mo » et `MC_TABLE_MAX_MO`.
+2. ✅ **API atelier** (fait le 4 déc. 2026, branche `feat/leitner-api` du dépôt de l'atelier, non
+   déployée) — 7 tables `leitner_*` à la fin de `api/schema.sql`, 15 routes dans `api/leitner.js`,
+   branchées dans `server.js` (réponse binaire pour les images, paramètre `:empreinte`), purge
+   nocturne, `leitner.js` ajouté à `FICHIERS_SUIVIS` et aux deux lignes `curl` du README (§ 2.9
+   nouveau), réglages dans `.env.example`. Commentaire « 100 Mo » corrigé ; `MC_TABLE_MAX_MO`
+   laissé à 40 Mo, largement suffisant.
+   Testé sur une vraie base PostgreSQL (PGlite) : 68 vérifications (livraison des paquets, cache
+   « depuis », révisions, copie d'une carte du prof, quotas, images, cloisonnement entre
+   établissements, suppression d'un élève en cascade) + la purge nocturne. Ce que les essais ont
+   corrigé : conflit de types SQL à l'envoi d'image, quota décimal dans `.env`, image trop
+   lourde qui coupait la connexion au lieu d'un 413, heure de référence du cache lue trop tôt.
+   *Différences avec le § 4* : `POST /api/prof/leitner/cartes` (import en lot, 100 par envoi) en
+   plus ; `GET /api/prof/leitner/cartes` et `GET /api/leitner/boite` acceptent `?depuis=` pour ne
+   renvoyer que les cartes modifiées ; une révision porte l'état obtenu (boîte, échéance) calculé
+   par le navigateur, le serveur ne fait que borner les valeurs.
 3. **Leitner en ligne, côté élève** — adaptateur de stockage serveur derrière le `Repo` existant
    (cache IndexedDB par élève, envoi différé, reprise après coupure réseau), connexion partagée.
 4. **Leitner en ligne, côté enseignant** — classes lues depuis l'atelier, paquets, suivi ; bouton
