@@ -218,6 +218,12 @@ function openOnline() {
   if (b.horsLigne) toast('📴 Pas de réseau : ta boîte s’ouvre telle qu’elle était à ta dernière visite sur ce poste.');
 }
 
+/** `?classe=12` : venu du tableau de bord de l'atelier, sur une classe précise. */
+function classeDemandee(): number | undefined {
+  const v = Number(new URLSearchParams(location.search).get('classe'));
+  return Number.isInteger(v) && v > 0 ? v : undefined;
+}
+
 function openTeacherOnline() {
   const e = espace!;
   clearUi();
@@ -232,7 +238,7 @@ function openTeacherOnline() {
       repo.montrer(b);
       openStudent(b.user, true);
     },
-  });
+  }, classeDemandee());
   teacherUi.mount();
   current = teacherUi;
 }

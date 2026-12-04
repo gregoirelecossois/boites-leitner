@@ -35,6 +35,11 @@ window.ATELIER_CONFIG = {
      Vide → lien relatif « travail-maison.html ». */
   suiviDevoirs: 'https://gregoirelecossois.github.io/atelier-informatique/travail-maison.html',
 
+  /* Adresse de « Ma boîte à savoirs » (boîtes de Leitner, dépôt boites-leitner), qui
+     utilise les mêmes comptes. Le tableau de bord y renvoie, sur la classe choisie.
+     Vide → pas de bouton. */
+  leitner: 'https://gregoirelecossois.github.io/boites-leitner/',
+
   /* true  → un élève non connecté voit un avertissement bien visible.
      false → l'avertissement reste discret (utile en démo ou en classe sans comptes). */
   insisterConnexion: true

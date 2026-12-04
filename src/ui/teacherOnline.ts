@@ -43,8 +43,10 @@ export class TeacherOnlineUi {
     private editor: Editor,
     private espace: EspaceProf,
     private actions: { onExit: () => void; viewStudent: (eleveId: number) => Promise<void> },
+    /** classe à montrer d'abord (lien « Boîtes de Leitner » du tableau de bord de l'atelier) */
+    classeDemandee?: number,
   ) {
-    this.classeId = espace.classes[0]?.id ?? null;
+    this.classeId = espace.classes.some((c) => c.id === classeDemandee) ? classeDemandee! : (espace.classes[0]?.id ?? null);
   }
 
   mount() {

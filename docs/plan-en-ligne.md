@@ -1,6 +1,6 @@
 # Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
 
-Plan rédigé le 4 décembre 2026. **Étapes 1 à 4 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
+Plan rédigé le 4 décembre 2026. **Étapes 1 à 5 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
 
 **Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
 l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
@@ -160,7 +160,11 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    de l'élève), carte avec photo envoyée à une seule élève, correction d'une carte (reçue par les
    élèves), suppression (sortie des boîtes et du paquet), sélection de la banque envoyée à la 5B,
    import de 3 cartes ; vérifié ensuite élève par élève ce que chacun reçoit.
-5. **Lien depuis `prof.html`** vers le suivi Leitner de la classe.
+5. ✅ **Lien depuis `prof.html`** (fait le 4 déc. 2026) — bouton « 🌸 Boîtes de Leitner » dans la
+   barre du tableau de bord de l'atelier ; il suit le filtre de classe (`?classe=<id>`), et Leitner
+   s'ouvre directement sur cette classe. Adresse dans `scripts/config.js` de l'atelier (`leitner`,
+   vide → bouton caché), recopiée ici par `npm run sync:atelier`. Essayé : `prof.html` servi en
+   local sur l'API d'essai → lien sur la 5B → Leitner ouvert sur l'onglet 5B.
 6. **Mise en service** — déploiement de l'API (recopier → redémarrer → empreinte), essai avec une
    classe, puis les autres.
 
