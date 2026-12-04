@@ -32,6 +32,8 @@ interface Press {
   pile?: boolean;
   cat?: boolean;
   bonsai?: boolean;
+  pebble?: number;
+  mug?: boolean;
   corner?: boolean;
   moved: boolean;
 }
@@ -101,6 +103,9 @@ export class Game {
     g.props = new Props(g.physics);
     const sc = g.stage.scene;
     sc.add(g.decor.group, g.box.group, g.props.group, g.cardLayer, g.sparkles.group, g.dust.points);
+    const burst = g.sparkles.burst.bind(g.sparkles);
+    g.decor.mug.burst = burst;
+    g.decor.pebbles.burst = burst;
     g.bindInput();
     onImageLoaded(() => {
       for (const c of g.cards.values()) c.redraw();
@@ -237,7 +242,9 @@ export class Game {
   }
 
   private startHoldProp(p: Prop) {
+    if (p.phase !== 'live') return;
     p.held = true;
+    p.body.wakeUp();
     const pos = p.group.position.clone();
     this.held = { prop: p, target: pos.clone(), vel: new THREE.Vector3(), last: pos.clone() };
     sfx.tool();
@@ -272,8 +279,14 @@ export class Game {
       sfx.paperSlide();
     }
     if (h.prop) {
+      const b = h.prop.body;
       h.prop.held = false;
-      h.prop.body.wakeUp();
+      h.prop.sinceActive = 0;
+      b.wakeUp();
+      // un lancer reste doux
+      const v = b.linvel();
+      const s = Math.hypot(v.x, v.y, v.z);
+      if (s > 6) b.setLinvel({ x: (v.x / s) * 6, y: (v.y / s) * 6, z: (v.z / s) * 6 }, true);
     }
   }
 
@@ -513,7 +526,7 @@ export class Game {
   // =============== Entrées ===============
   private pick(x: number, y: number) {
     const rc = this.stage.ray(x, y);
-    const targets: THREE.Object3D[] = [this.cardLayer, this.props.group, this.decor.cat, this.decor.bonsai];
+    const targets: THREE.Object3D[] = [this.cardLayer, this.props.group, this.decor.cat, this.decor.bonsai, this.decor.pebbles.group, this.decor.mug.group];
     const hits = rc.intersectObjects(targets, true);
     for (const h of hits) {
       const o = h.object;
@@ -525,10 +538,15 @@ export class Game {
         const corner = isFace && !!h.uv && h.uv.x > 0.82 && h.uv.y < 0.24;
         return { card, corner, point: h.point };
       }
-      if (o.userData.prop) return { prop: o.userData.prop as Prop, point: h.point };
+      if (o.userData.prop) {
+        if ((o.userData.prop as Prop).phase !== 'live') continue;
+        return { prop: o.userData.prop as Prop, point: h.point };
+      }
       if (o.userData.pile) return { pile: true, point: h.point };
       if (o.userData.cat) return { cat: true, point: h.point };
       if (o.userData.bonsai) return { bonsai: true, point: h.point };
+      if (o.userData.pebble !== undefined) return { pebble: o.userData.pebble as number, point: h.point };
+      if (o.userData.mug) return { mug: true, point: h.point };
     }
     return null;
   }
@@ -653,6 +671,7 @@ export class Game {
         this.hooks.onCreateRequest?.(p.prop.color);
       } else {
         sfx.wood();
+        p.prop.sinceActive = 0;
         p.prop.body.applyImpulse({ x: 0, y: 0.05, z: 0 }, true);
         p.prop.body.applyTorqueImpulse({ x: 0, y: 0.004, z: 0 }, true);
       }
@@ -665,6 +684,10 @@ export class Game {
     } else if (p.bonsai) {
       this.decor.shakeBonsai();
       sfx.rustle();
+    } else if (p.pebble !== undefined) {
+      this.decor.pebbles.poke(p.pebble);
+    } else if (p.mug) {
+      this.decor.mug.poke();
     }
   }
 
@@ -680,7 +703,7 @@ export class Game {
         if (c.texLevel === 0) c.setTexLevel(1);
       }
     }
-    this.stage.canvas.style.cursor = hit?.card || hit?.prop ? 'grab' : hit?.pile || hit?.cat || hit?.bonsai ? 'pointer' : 'default';
+    this.stage.canvas.style.cursor = hit?.card || hit?.prop ? 'grab' : hit?.pile || hit?.cat || hit?.bonsai || hit?.pebble !== undefined || hit?.mug ? 'pointer' : 'default';
   }
 
   private onKey(e: KeyboardEvent) {
@@ -711,10 +734,9 @@ export class Game {
       );
       driveBody(h.card.body, h.target, q, 14, 20, 10);
     } else if (h.prop) {
+      // l'outil suit le doigt avec un peu de retard et penche dans le sens du mouvement
       const b = h.prop.body;
-      const r = b.rotation();
-      const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-      driveBody(b, h.target, q, 12, 14, 2);
+      driveBody(b, h.target, h.prop.holdQuat(b.linvel()), 12, 14, 6);
     }
     void cur;
   };
@@ -794,7 +816,7 @@ export class Game {
     this.box.update(dt);
     this.decor.update(dt);
     this.decor.setBackZ(this.box.backInnerZ);
-    this.props.update(dt);
+    this.props.update(dt, (p) => this.isOffScreen(p), this.propFx);
     this.sparkles.update(dt);
     this.dust.setViewportHeight((this.stage.canvas.clientHeight || window.innerHeight) * this.stage.renderer.getPixelRatio());
     this.dust.update(dt);
@@ -814,6 +836,19 @@ export class Game {
     this.stage.update(dt);
     if (render) this.stage.render();
   }
+
+  /** Vrai si le point sort du cadre de l'écran (avec une petite marge). */
+  isOffScreen(p: THREE.Vector3) {
+    const v = p.clone().project(this.stage.camera);
+    return v.z > 1 || Math.abs(v.x) > 0.97 || Math.abs(v.y) > 0.97;
+  }
+
+  private propFx = {
+    emit: (p: THREE.Vector3, c: THREE.Color, n: THREE.Vector3) => this.dust.emit(p, c, n),
+    sparkle: (p: THREE.Vector3) => this.sparkles.burst(p, '#fbd3df', 1, 0.4, 0.2, 0, 0.04, 0.8),
+    onEvaporate: () => sfx.evaporate(),
+    onHome: () => sfx.appear(),
+  };
 
   // =============== Infos pour l'interface ===============
   stats() {

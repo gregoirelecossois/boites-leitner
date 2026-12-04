@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CARD, PHYS } from '../config';
 import type { CardContent, CardState } from '../data/types';
 import { renderFace } from './faceRenderer';
+import { applyDissolve, dissolveNoise } from './dissolve';
 import { Physics, RAPIER, syncObject } from './physics';
 
 export type CardMode = 'filed' | 'held' | 'free' | 'tween' | 'evap' | 'zoom' | 'edit';
@@ -60,63 +61,6 @@ function blankMats() {
     blankBack = mk('back');
   }
   return { front: blankFront!, back: blankBack! };
-}
-
-// ---------- Dissolution (évaporation) ----------
-// Même bruit côté GPU (pour faire disparaître les pixels) et côté CPU
-// (pour émettre la poussière exactement là où la carte se défait).
-const GLSL_NOISE = `
-uniform float uDis;
-varying vec3 vDPos;
-float dHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float dNoise(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), u.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float dissolveNoise(vec2 p) {
-  float n = dNoise(p * 7.0) * 0.55 + dNoise(p * 15.0 + 3.1) * 0.3 + dNoise(p * 31.0 + 7.7) * 0.15;
-  float grad = 1.0 - clamp((p.y + 0.32) / 0.64, 0.0, 1.0);
-  return n * 0.62 + grad * 0.38;
-}
-`;
-const fract = (x: number) => x - Math.floor(x);
-const dHash = (x: number, y: number) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
-function dNoise(x: number, y: number) {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = dHash(ix, iy) + (dHash(ix + 1, iy) - dHash(ix, iy)) * ux;
-  const b = dHash(ix, iy + 1) + (dHash(ix + 1, iy + 1) - dHash(ix, iy + 1)) * ux;
-  return a + (b - a) * uy;
-}
-export function dissolveNoise(x: number, y: number) {
-  const n = dNoise(x * 7, y * 7) * 0.55 + dNoise(x * 15 + 3.1, y * 15 + 3.1) * 0.3 + dNoise(x * 31 + 7.7, y * 31 + 7.7) * 0.15;
-  const grad = 1 - Math.min(1, Math.max(0, (y + 0.32) / 0.64));
-  return n * 0.62 + grad * 0.38;
-}
-
-function applyDissolve(mat: THREE.MeshStandardMaterial, uniform: { value: number }) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uDis = uniform;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDPos = position;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + GLSL_NOISE)
-      .replace(
-        '#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\nfloat dN = dissolveNoise(vDPos.xy);\nif (uDis > 0.0 && dN < uDis) discard;',
-      )
-      .replace(
-        '#include <dithering_fragment>',
-        '#include <dithering_fragment>\nif (uDis > 0.0) { float dE = 1.0 - smoothstep(0.0, 0.06, dN - uDis); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.84, 0.9), dE * 0.85); }',
-      );
-  };
-  mat.customProgramCacheKey = () => 'leitner-dissolve';
-  mat.needsUpdate = true;
 }
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -458,18 +402,22 @@ export class CardObject {
   private updateFlower(dt: number) {
     const want = this.raised && this.mode === 'filed' && !this.tween ? 1 : 0;
     if (want && !this.flower) {
-      this.flower = new THREE.Sprite(flowerMaterial());
+      // matériau propre à chaque carte (texture partagée) : chaque fleur se balance à son rythme
+      this.flower = new THREE.Sprite(flowerMaterial().clone());
+      // ancrée au pied de la tige, qui se glisse derrière la carte :
+      // la fleur reste entièrement au-dessus du bord, aucune carte voisine ne la coupe
+      this.flower.center.set(0.5, 0);
       this.flower.renderOrder = 2;
       this.group.add(this.flower);
     }
     if (!this.flower) return;
     // décalée selon la place dans la pile, comme les onglets d'un intercalaire
     const u = ((this.slotIndex * 0.382) % 1) * 0.7 - 0.35;
-    this.flower.position.set(CARD.W * u, CARD.H / 2 + 0.03, 0.012);
+    this.flower.position.set(CARD.W * u, CARD.H / 2 - 0.02, -(CARD.T / 2 + 0.006));
     this.flowerK += (want - this.flowerK) * Math.min(1, dt * (want ? 6 : 12));
-    const t = performance.now() / 1000 + this.zoomBob;
+    const t = performance.now() / 1000 + this.zoomBob + this.slotIndex * 0.7;
     const s = 0.1 * this.flowerK * (1 + Math.sin(t * 2.2) * 0.06);
-    this.flower.scale.set(s, s, 1);
+    this.flower.scale.set(s, s * FLOWER_ASPECT, 1);
     this.flower.material.rotation = Math.sin(t * 1.3) * 0.18;
     this.flower.visible = this.flowerK > 0.02;
   }
@@ -510,17 +458,32 @@ export class CardObject {
     this.removeBody(physics);
     this.group.removeFromParent();
     this.disposeTextures();
+    this.flower?.material.dispose();
   }
 }
 
+const FLOWER_ASPECT = 1.4; // hauteur / largeur du dessin (fleur + tige)
 let flowerMat: THREE.SpriteMaterial | null = null;
 /** Fleur de cerisier dessinée une fois, partagée par toutes les cartes. */
 function flowerMaterial(): THREE.SpriteMaterial {
   if (flowerMat) return flowerMat;
   const S = 128;
   const c = document.createElement('canvas');
-  c.width = c.height = S;
+  c.width = S;
+  c.height = Math.round(S * FLOWER_ASPECT);
   const g = c.getContext('2d')!;
+  // tige et petite feuille (le bas de la tige passe derrière la carte)
+  g.strokeStyle = '#86bf7f';
+  g.lineCap = 'round';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(S / 2, c.height);
+  g.quadraticCurveTo(S / 2 - 8, c.height - 40, S / 2, S / 2 + 20);
+  g.stroke();
+  g.fillStyle = '#9fd193';
+  g.beginPath();
+  g.ellipse(S / 2 + 13, c.height - 30, 13, 6, -0.5, 0, Math.PI * 2);
+  g.fill();
   g.translate(S / 2, S / 2);
   g.shadowColor = 'rgba(120,60,80,0.35)';
   g.shadowBlur = 8;

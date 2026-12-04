@@ -1,8 +1,9 @@
-// Décor cosy minimaliste : table, bonsaï en fleurs, chat endormi, thé fumant, pétales.
+// Décor cosy minimaliste : table, bonsaï en fleurs, chat endormi, café fumant, galets, pétales.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { matte, softDotTexture, woodTexture } from './materials';
+import { matte, woodTexture } from './materials';
 import { Physics } from './physics';
+import { Mug, Pebbles } from './toys';
 
 export const TABLE = { halfW: 8.5, front: 4.2, back: -9, top: 0 };
 
@@ -14,12 +15,12 @@ export class Decor {
   private catHead!: THREE.Group;
   private tail!: THREE.Mesh;
   private bonsaiFoliage: THREE.Object3D[] = [];
-  private steam: THREE.Sprite[] = [];
   private petals!: THREE.InstancedMesh;
   private petalData: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; s: number; w: number }[] = [];
   private hearts: { s: THREE.Sprite; t: number }[] = [];
   private t = 0;
-  mug: THREE.Group;
+  mug: Mug;
+  pebbles: Pebbles;
   catPet = 0;
   bonsai!: THREE.Group;
   private shake = 0;
@@ -39,8 +40,10 @@ export class Decor {
     this.buildTable();
     this.buildBonsai();
     this.cat = this.buildCat();
-    this.mug = this.buildMug();
-    this.buildPebbles();
+    // galets et tasse : assez près de la boîte pour rester à l'écran
+    this.pebbles = new Pebbles(physics, new THREE.Vector3(-0.95, 0.02, 2.55));
+    this.mug = new Mug(physics, new THREE.Vector3(2.15, 0.02, 2.5));
+    this.group.add(this.pebbles.group, this.mug.group);
     this.buildPetals();
   }
 
@@ -213,50 +216,6 @@ export class Decor {
     this.back.add(g);
     this.backColliders.push({ c: this.physics.fixedBox(0.85, 0.35, 0.65, { x: 3.2, y: 0.35, z: -0.95 }), z: -0.95 });
     return g;
-  }
-
-  private buildMug(): THREE.Group {
-    const g = new THREE.Group();
-    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.42, 24, 1, true), matte('#fbe3b5', { side: THREE.DoubleSide, roughness: 0.45 }));
-    mug.position.y = 0.21;
-    const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.2, 24), matte('#fbe3b5'));
-    bottom.rotation.x = -Math.PI / 2;
-    bottom.position.y = 0.005;
-    const tea = new THREE.Mesh(new THREE.CircleGeometry(0.205, 24), matte('#d9a86c', { roughness: 0.2 }));
-    tea.rotation.x = -Math.PI / 2;
-    tea.position.y = 0.34;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 8, 16), matte('#fbe3b5'));
-    handle.position.set(0.24, 0.22, 0);
-    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.04, 28), matte('#f6c8d2'));
-    saucer.position.y = 0.02;
-    g.add(mug, bottom, tea, handle, saucer);
-    g.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-    });
-    for (let i = 0; i < 7; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDotTexture(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
-      s.userData.phase = i / 7;
-      g.add(s);
-      this.steam.push(s);
-    }
-    g.position.set(4.6, 0, 1.6);
-    this.group.add(g);
-    this.physics.fixedBox(0.3, 0.2, 0.3, { x: 4.6, y: 0.2, z: 1.6 });
-    return g;
-  }
-
-  private buildPebbles() {
-    const cols = ['#d9d4e6', '#cfe3d6', '#efe1d1'];
-    const g = new THREE.Group();
-    for (let i = 0; i < 3; i++) {
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.18 - i * 0.035, 16, 10), matte(cols[i], { roughness: 0.6 }));
-      p.scale.y = 0.45;
-      p.position.set(i * 0.05, 0.06 + i * 0.12 - i * i * 0.01, 0);
-      p.castShadow = p.receiveShadow = true;
-      g.add(p);
-    }
-    g.position.set(-4.7, 0, 1.7);
-    this.group.add(g);
   }
 
   private buildPetals() {
@@ -450,13 +409,8 @@ export class Decor {
       }
       return true;
     });
-    // vapeur
-    for (const s of this.steam) {
-      const ph = (t * 0.25 + s.userData.phase) % 1;
-      s.position.set(Math.sin(ph * 6 + s.userData.phase * 9) * 0.06, 0.4 + ph * 0.9, Math.cos(ph * 5) * 0.04);
-      s.scale.setScalar(0.12 + ph * 0.35);
-      (s.material as THREE.SpriteMaterial).opacity = Math.sin(ph * Math.PI) * 0.35;
-    }
+    this.mug.update(dt);
+    this.pebbles.update(dt);
     // pétales
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
