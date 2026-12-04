@@ -68,8 +68,10 @@ export function driveBody(
   _q.set(r.x, r.y, r.z, r.w);
   _q2.copy(targetQuat).multiply(_q.invert());
   if (_q2.w < 0) _q2.set(-_q2.x, -_q2.y, -_q2.z, -_q2.w);
-  const angle = 2 * Math.acos(Math.min(1, _q2.w));
-  const sinHalf = Math.sqrt(1 - _q2.w * _q2.w);
+  const w = Math.min(1, _q2.w);
+  const angle = 2 * Math.acos(w);
+  // w peut dépasser 1 d'un cheveu (arrondis) : sans ce garde-fou, NaN figeait l'objet
+  const sinHalf = Math.sqrt(Math.max(0, 1 - w * w));
   if (sinHalf < 1e-4) body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   else {
     const k = Math.min(angle * rotStiffness, 18) / sinHalf;

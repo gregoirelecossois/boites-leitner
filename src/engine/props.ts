@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CARD, PENCIL_COLORS } from '../config';
 import { matte } from './materials';
+import { applyDissolve, dissolveNoise } from './dissolve';
 import { Physics, RAPIER, syncObject } from './physics';
 
 export const PENCIL = { len: 0.78, r: 0.036, tip: 0.12 };
@@ -29,33 +30,73 @@ export function buildPencil(color: string): THREE.Group {
 
 export const ERASER = { w: 0.34, h: 0.11, d: 0.17 };
 
+/** Gomme d'une seule pièce : même volume partout, rose d'un côté, bleue de l'autre. */
 export function buildEraser(): THREE.Group {
   const g = new THREE.Group();
-  const pink = new THREE.Mesh(new RoundedBoxGeometry(ERASER.w, ERASER.h, ERASER.d, 3, 0.03), matte('#f7b6c5', { roughness: 0.95 }));
-  const sleeve = new THREE.Mesh(new RoundedBoxGeometry(ERASER.w * 0.55, ERASER.h * 1.06, ERASER.d * 1.06, 2, 0.02), matte('#a9c8ee', { roughness: 0.6 }));
-  sleeve.position.x = -ERASER.w * 0.2;
-  g.add(pink, sleeve);
-  g.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
-  });
+  const mat = matte('#ffffff', { roughness: 0.9 });
+  const split = -ERASER.w / 2 + ERASER.w * 0.45; // la partie bleue couvre 45 % de la longueur
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vEraserX;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEraserX = position.x;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vEraserX;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float eB = 1.0 - smoothstep(${(split - 0.002).toFixed(4)}, ${(split + 0.002).toFixed(4)}, vEraserX);
+        vec3 ePink = vec3(0.930, 0.468, 0.552);
+        vec3 eBlue = vec3(0.397, 0.578, 0.855);
+        diffuseColor.rgb *= mix(ePink, eBlue, eB);
+        // fine ligne plus sombre à la jonction des deux couleurs
+        diffuseColor.rgb *= 1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.004, abs(vEraserX - ${split.toFixed(4)})));`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'leitner-eraser';
+  const body = new THREE.Mesh(new RoundedBoxGeometry(ERASER.w, ERASER.h, ERASER.d, 3, 0.03), mat);
+  body.castShadow = body.receiveShadow = true;
+  g.add(body);
   return g;
 }
 
 export type PropKind = 'pencil' | 'eraser';
 
+/** Petits points pris à la surface de l'objet, pour la poussière d'évaporation. */
+interface DustSeed {
+  mesh: THREE.Mesh;
+  local: THREE.Vector3;
+  d: number;
+  c: THREE.Color;
+}
+
 export class Prop {
   body: RAPIER.RigidBody;
   held = false;
-  respawn = 0;
+  /** 'live' : sur la table ; 'evap' : se défait en poussière ; 'appear' : se recompose chez lui */
+  phase: 'live' | 'evap' | 'appear' = 'live';
+  /** temps depuis le dernier mouvement « à la main » (lâché, lancé, poussé) */
+  sinceActive = 99;
+  dissolve = { value: 0 };
+  private evapT = 0;
+  private seeds: DustSeed[] = [];
+  private seedIdx = 0;
+  private meshes: THREE.Mesh[] = [];
   constructor(
     public kind: PropKind,
     public group: THREE.Group,
     public color: string,
-    physics: Physics,
+    private physics: Physics,
     public homePos: THREE.Vector3,
     public homeQuat: THREE.Quaternion,
   ) {
-    group.traverse((o) => (o.userData.prop = this));
+    group.traverse((o) => {
+      o.userData.prop = this;
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        this.meshes.push(m);
+        applyDissolve(m.material as THREE.MeshStandardMaterial, this.dissolve);
+      }
+    });
     group.position.copy(homePos);
     group.quaternion.copy(homeQuat);
     const desc = RAPIER.RigidBodyDesc.dynamic()
@@ -83,15 +124,104 @@ export class Prop {
   }
 
   sync() {
-    syncObject(this.group, this.body);
+    if (this.phase === 'live') syncObject(this.group, this.body);
   }
 
-  resetHome() {
-    this.body.setTranslation({ x: this.homePos.x, y: this.homePos.y + 0.5, z: this.homePos.z }, true);
+  get speed() {
+    const v = this.body.linvel();
+    return Math.hypot(v.x, v.y, v.z);
+  }
+
+  /** Orientation « bien posée » à viser quand on le tient : même cap, à plat, penchée par l'élan. */
+  holdQuat(vel: THREE.Vector3Like): THREE.Quaternion {
+    const q = this.group.quaternion;
+    let base: THREE.Quaternion;
+    if (this.kind === 'pencil') {
+      const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+      axis.y = 0;
+      if (axis.lengthSq() < 1e-4) axis.set(0, 0, -1);
+      base = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+    } else {
+      const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      base = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(-fwd.z, fwd.x), 0));
+    }
+    const sway = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(THREE.MathUtils.clamp(vel.z * 0.07, -0.5, 0.5), 0, THREE.MathUtils.clamp(-vel.x * 0.07, -0.5, 0.5)),
+    );
+    return sway.multiply(base);
+  }
+
+  /** L'objet est sorti de l'écran : il se défait en poussière là où il est. */
+  evaporate() {
+    if (this.phase !== 'live') return;
+    this.phase = 'evap';
+    this.held = false;
+    this.evapT = 0;
+    this.body.setEnabled(false);
+    this.group.updateMatrixWorld(true);
+    this.seeds = [];
+    for (const m of this.meshes) {
+      m.castShadow = false;
+      const pos = m.geometry.attributes.position;
+      const col = (m.material as THREE.MeshStandardMaterial).color.clone();
+      if (this.kind === 'eraser') col.set('#f3b4c6');
+      const n = Math.min(260, pos.count * 2);
+      for (let i = 0; i < n; i++) {
+        const k = Math.floor(Math.random() * pos.count);
+        const local = new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k));
+        const c = this.kind === 'eraser' && local.x < -ERASER.w * 0.05 ? new THREE.Color('#a9c8ee') : col;
+        this.seeds.push({ mesh: m, local, d: dissolveNoise(local.x, local.y), c });
+      }
+    }
+    this.seeds.sort((a, b) => a.d - b.d);
+    this.seedIdx = 0;
+  }
+
+  /**
+   * Avance l'évaporation / la recomposition.
+   * Renvoie 'home' au moment où l'objet réapparaît à sa place.
+   */
+  updateFade(dt: number, emit: (p: THREE.Vector3, c: THREE.Color, n: THREE.Vector3) => void, sparkle: (p: THREE.Vector3) => void): 'home' | null {
+    if (this.phase === 'evap') {
+      this.evapT += dt;
+      const k = Math.min(1, this.evapT / 1.3);
+      this.dissolve.value = 0.02 + k * (2 - k);
+      this.group.position.y += dt * 0.04;
+      this.group.updateMatrixWorld(true);
+      const up = new THREE.Vector3(0, 1, 0);
+      while (this.seedIdx < this.seeds.length && this.seeds[this.seedIdx].d <= this.dissolve.value) {
+        const s = this.seeds[this.seedIdx++];
+        emit(s.mesh.localToWorld(s.local.clone()), s.c, up);
+      }
+      if (this.evapT > 1.7) {
+        this.phase = 'appear';
+        this.dissolve.value = 1;
+        this.goHome();
+        return 'home';
+      }
+    } else if (this.phase === 'appear') {
+      this.dissolve.value = Math.max(0, this.dissolve.value - dt * 1.2);
+      if (Math.random() < 0.5) sparkle(this.group.position.clone().add(new THREE.Vector3(0, 0.08, 0)));
+      if (this.dissolve.value <= 0) {
+        this.phase = 'live';
+        this.body.setEnabled(true);
+        this.body.wakeUp();
+        for (const m of this.meshes) m.castShadow = true;
+      }
+    }
+    return null;
+  }
+
+  private goHome() {
+    const p = this.homePos;
     const q = this.homeQuat;
-    this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
-    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setTranslation({ x: p.x, y: p.y, z: p.z }, false);
+    this.body.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, false);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+    this.group.position.copy(p);
+    this.group.quaternion.copy(q);
+    this.sinceActive = 99;
   }
 }
 
@@ -206,10 +336,30 @@ export class Props {
     this.pileBounce = 1;
   }
 
-  update(dt: number, killY = -2) {
+  /**
+   * isOffScreen : vrai si le point est hors du cadre de l'écran.
+   * Un outil qui sort de l'écran (lancé, poussé, tombé) s'évapore puis revient à sa place.
+   */
+  update(
+    dt: number,
+    isOffScreen: (p: THREE.Vector3) => boolean,
+    fx: { emit: (p: THREE.Vector3, c: THREE.Color, n: THREE.Vector3) => void; sparkle: (p: THREE.Vector3) => void; onEvaporate: () => void; onHome: () => void },
+  ) {
     for (const p of this.list) {
       p.sync();
-      if (p.group.position.y < killY) p.resetHome();
+      if (p.phase === 'live') {
+        // « actif » : tenu, lâché ou lancé à l'instant, ou encore en train de rouler après ça
+        const moving = p.speed > 0.15;
+        if (p.held || (moving && p.sinceActive < 1.5)) p.sinceActive = 0;
+        else p.sinceActive += dt;
+        const pushed = moving && p.group.position.distanceTo(p.homePos) > 0.4;
+        // seulement s'il vient de bouger : faire glisser la vue ne fait rien disparaître
+        const out = p.group.position.y < -0.6 || (!p.held && (p.sinceActive < 1.5 || pushed) && isOffScreen(p.group.position));
+        if (out) {
+          p.evaporate();
+          fx.onEvaporate();
+        }
+      } else if (p.updateFade(dt, fx.emit, fx.sparkle) === 'home') fx.onHome();
     }
     this.pileBounce = Math.max(0, this.pileBounce - dt * 3);
     this.pile.scale.y = 1 + Math.sin(this.pileBounce * Math.PI) * 0.25;

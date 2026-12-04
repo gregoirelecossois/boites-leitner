@@ -187,6 +187,60 @@ class Sfx {
     this.tone(300 + Math.random() * 80, 0.09, 0.12, 'triangle', 0, 240);
   }
   /** Feuillage secoué. */
+  /** galet contre galet */
+  stone(v = 0.5) {
+    if (!this.ok('stone', 0.05)) return;
+    const f = 850 + Math.random() * 500;
+    this.tone(f, 0.07, 0.04 + v * 0.1, 'triangle', 0, f * 0.8);
+    this.tone(f * 2.7, 0.04, 0.02 + v * 0.04, 'sine');
+    this.noise(0.04, 0.06 + v * 0.14, 'bandpass', 2600, 2000, 2.5);
+  }
+  /** la pile de galets s'écroule */
+  tumble() {
+    if (!this.ok('tumble', 0.3)) return;
+    for (let i = 0; i < 4; i++) {
+      const f = 700 + Math.random() * 600;
+      this.tone(f, 0.06, 0.08, 'triangle', i * 0.07 + Math.random() * 0.04, f * 0.8);
+      this.noise(0.04, 0.12, 'bandpass', 2400, 1800, 2.5, i * 0.07);
+    }
+  }
+  /** petit carillon zen */
+  chime(n = 3) {
+    if (!this.ok('chime', 0.15)) return;
+    for (let i = 0; i < n; i++) {
+      const f = PENTA[(i * 2 + 1) % PENTA.length] * 2;
+      this.tone(f, 1.3, 0.045, 'sine', i * 0.13);
+      this.tone(f * 2.76, 0.5, 0.01, 'sine', i * 0.13);
+    }
+  }
+  /** cuillère contre la tasse */
+  clink() {
+    if (!this.ok('clink', 0.05)) return;
+    const f = 2100 + Math.random() * 300;
+    this.tone(f, 0.4, 0.06, 'sine');
+    this.tone(f * 1.52, 0.28, 0.035, 'sine');
+    this.tone(f * 2.4, 0.16, 0.018, 'sine');
+    this.noise(0.03, 0.06, 'highpass', 5000);
+  }
+  /** bloup bloup */
+  bubbles(n = 4) {
+    if (!this.ok('bubbles', 0.08)) return;
+    for (let i = 0; i < n; i++) {
+      const f = 180 + Math.random() * 240;
+      this.tone(f, 0.09, 0.05, 'sine', i * 0.08 + Math.random() * 0.05, f * 2.6);
+    }
+  }
+  /** ça déborde */
+  splash() {
+    if (!this.ok('splash', 0.3)) return;
+    this.noise(0.55, 0.16, 'lowpass', 2600, 400, 0.7, 0, 0.02);
+    this.noise(0.35, 0.08, 'bandpass', 1200, 600, 1, 0.1);
+  }
+  /** pschhh de vapeur */
+  steamPuff() {
+    if (!this.ok('steam', 0.3)) return;
+    this.noise(0.7, 0.07, 'highpass', 3000, 6500, 0.5, 0, 0.1);
+  }
   rustle() {
     if (!this.ok('rustle', 0.15)) return;
     for (let i = 0; i < 6; i++) this.noise(0.12 + Math.random() * 0.1, 0.2, 'bandpass', 2500 + Math.random() * 2500, 1800, 0.9, i * 0.07 + Math.random() * 0.03, 0.01);

@@ -26,8 +26,14 @@ npm run build    # version de production dans dist/
   (fichier, appareil photo du téléphone, glisser-déposer ou Ctrl+V), déplacer/agrandir, couleur du papier,
   annuler/rétablir. Les outils sont de petits objets 3D qui s'inclinent avec l'inertie ; la gomme s'écrase
   et perd des miettes.
-- Décor : bonsaï en fleurs, chat endormi (caressez-le 🐾), thé fumant, pétales qui tombent. Crayons et gomme
-  de la table sont des objets physiques déplaçables.
+- Décor : bonsaï en fleurs, chat endormi (caressez-le 🐾), café fumant, galets empilés, pétales qui tombent.
+  Crayons et gomme de la table sont des objets physiques qu'on peut attraper, déplacer et lancer ; s'ils sortent
+  de l'écran, ils s'évaporent et réapparaissent à leur place.
+- Objets à cliquer, avec un effet de plus en plus fort si l'on enchaîne les clics, puis retour au calme :
+  - **galets** : la pile vacille → le galet du haut fait un saut périlleux → les galets s'illuminent →
+    la pile s'écroule (on peut alors pichenetter les galets)… puis se reconstruit toute seule ;
+  - **café** : « tink » et onde à la surface → cœur dessiné dans la mousse → la vapeur fait des cœurs →
+    ça bouillonne et la tasse tremble → ça déborde, flaque sur la table… qui s'évapore, et tout redevient normal.
 - Bruitages doux synthétisés (aucun fichier) : sélection, prise, séparation, chute, rangement, retournement,
   crayon, gomme, réussite, évaporation, ronronnement. Réglage du volume et emplacement prévu pour une
   musique d'ambiance (`sfx.setMusic(url)` dans `src/engine/audio.ts`, fichier à mettre dans `public/music/`).
@@ -72,6 +78,8 @@ src/
     editor.ts            éditeur 3D (crayons, gomme, texte, photos)
     faceRenderer.ts      dessin d'une face de carte sur canvas
     decor.ts, props.ts   décor et outils physiques
+    toys.ts              galets et tasse de café qui réagissent aux clics
+    dissolve.ts          effet d'évaporation partagé (cartes et outils)
     audio.ts             bruitages Web Audio
   ui/                    accueil, interface élève, tableau de bord enseignant
 ```
