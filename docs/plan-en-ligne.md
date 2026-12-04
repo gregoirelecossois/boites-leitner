@@ -1,6 +1,6 @@
 # Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
 
-Plan rédigé le 4 décembre 2026. **Étapes 1 à 3 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
+Plan rédigé le 4 décembre 2026. **Étapes 1 à 4 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
 
 **Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
 l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
@@ -142,8 +142,24 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    *Essai local* : `localStorage.leitner_api_dev = 'http://127.0.0.1:8399'` (localhost seulement).
    *À savoir* : le cache de la boîte reste sur le poste après déconnexion (comme celui de
    l'atelier) ; il n'est lu qu'une fois le même compte reconnecté.
-4. **Leitner en ligne, côté enseignant** — classes lues depuis l'atelier, paquets, suivi ; bouton
-   « Envoyer mes cartes locales au serveur » pour reprendre ce qui a déjà été créé.
+4. ✅ **Leitner en ligne, côté enseignant** (fait le 4 déc. 2026) — un compte « prof » connecté
+   arrive sur `src/ui/teacherOnline.ts`, nourri par `src/data/onlineProf.ts` (appels directs à
+   l'API, pas de Repo ; cartes de l'établissement en cache avec `?depuis=`). Mêmes écrans que le
+   tableau de bord local : onglets = classes de l'atelier, suivi calculé par le serveur
+   (répartition, à revoir, 7 jours, réussite, cartes difficiles), règle d'erreur, « Détails » et
+   « 👀 Boîte » d'un élève en lecture seule, paquets envoyés (voir, ne plus distribuer). Créer une
+   carte et Importer (fenêtre d'import partagée avec le mode local) : on choisit d'abord à qui
+   envoyer, puis images → cartes (par lots de 100) → paquet. Nouveau : **🗂 Cartes de
+   l'établissement**, la banque commune (recherche, corriger, supprimer, cocher et envoyer à une
+   autre classe). Pas de gestion des classes ni des élèves ici : lien vers `prof.html`.
+   Sans compte (ou en « mode libre »), le tableau de bord local reste celui d'avant.
+   **Pas de bouton « Envoyer mes cartes locales »** : les cartes locales n'étaient que des
+   exemples (décision du 4 déc.) ; l'import CSV / tableau collé suffit.
+   Essayé dans le navigateur contre l'API sur PGlite : suivi de la 5A conforme aux révisions de
+   Léa, détails et boîte en lecture seule, règle « recule d'une boîte » (lue ensuite par la boîte
+   de l'élève), carte avec photo envoyée à une seule élève, correction d'une carte (reçue par les
+   élèves), suppression (sortie des boîtes et du paquet), sélection de la banque envoyée à la 5B,
+   import de 3 cartes ; vérifié ensuite élève par élève ce que chacun reçoit.
 5. **Lien depuis `prof.html`** vers le suivi Leitner de la classe.
 6. **Mise en service** — déploiement de l'API (recopier → redémarrer → empreinte), essai avec une
    classe, puis les autres.

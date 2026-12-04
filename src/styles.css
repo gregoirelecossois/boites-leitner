@@ -1164,3 +1164,71 @@ body.editing .dash {
   font-weight: 700;
   margin: 0 0 14px;
 }
+
+/* ---------- Banque de cartes de l'établissement (enseignant en ligne) ---------- */
+.modal.wide {
+  width: min(980px, 100%);
+}
+.bank-search {
+  width: 100%;
+  font: inherit;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 2px solid #f0d6de;
+  background: white;
+  margin-bottom: 12px;
+}
+.bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  max-height: 56dvh;
+  overflow: auto;
+  padding: 4px;
+}
+.bank > .btn {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+.bank-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  background: white;
+  border-radius: 16px;
+  padding: 10px 8px 8px;
+  box-shadow: 0 3px 10px rgba(150, 90, 110, 0.12);
+  cursor: pointer;
+}
+.bank-card:has(input:checked) {
+  outline: 3px solid var(--pink-deep);
+}
+.bank-card input {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--pink-deep);
+}
+.bank-card canvas {
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(150, 90, 110, 0.18);
+}
+.bank-meta {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink-soft);
+  width: 100%;
+}
+.bank-meta small {
+  font-weight: 600;
+}
+.bank-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  margin-top: 4px;
+}

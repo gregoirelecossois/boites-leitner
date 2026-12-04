@@ -34,6 +34,8 @@ export class Editor {
   card!: CardObject;
   content!: CardContent;
   private original: { front: Face; back: Face } | null = null;
+  /** carte sortie de la pioche pour l'occasion (nouvelle, ou carte du serveur sans place dans une boîte) */
+  private horsBoite = false;
   private isNew = true;
   side: Side = 'front';
   tool: Tool = 'pencil';
@@ -89,6 +91,7 @@ export class Editor {
     this.active = true;
     this.closing = false;
     this.isNew = !opts.content;
+    this.horsBoite = !opts.card;
     this.content = opts.content ?? opts.newContent();
     this.original = opts.content ? { front: structuredCloneFace(opts.content.front), back: structuredCloneFace(opts.content.back) } : null;
     this.side = 'front';
@@ -160,7 +163,7 @@ export class Editor {
         this.content.back = this.original.back;
         c.redraw();
       }
-      if (this.isNew) {
+      if (this.horsBoite) {
         // la carte retourne sur la pioche
         c.tweenTo(this.game.props.pileTopWorld.add(new THREE.Vector3(0, 0.02, 0)), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.12)), 0.5, 0.2, () => {
           c.dispose(this.game.physics);

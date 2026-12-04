@@ -101,6 +101,24 @@ export class Repo {
     });
   }
 
+  /**
+   * Espace enseignant en ligne : tout passe par l'API (onlineProf.ts), le Repo ne sert
+   * qu'à montrer la boîte d'un élève en lecture seule (voir `montrer`). Rien n'y est écrit.
+   */
+  loadProf() {
+    this.mode = 'online';
+    this.storage = { loadAll: async () => [], put: async () => {}, del: async () => {}, clear: async () => {} };
+  }
+
+  /** Remplace ce que contient le Repo par une boîte à montrer (lecture seule, rien n'est enregistré). */
+  montrer(d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[] }) {
+    for (const m of [this.users, this.classes, this.contents, this.states, this.reviews, this.assignments]) m.clear();
+    this.users.set(d.user.id, d.user);
+    this.classes.set(d.classe.id, d.classe);
+    for (const c of d.contents) this.contents.set(c.id, c);
+    for (const s of d.states) this.states.set(s.id, s);
+  }
+
   /** Supprime les images que plus aucune carte n'utilise (carte effacée, image remplacée). */
   private async cleanupImages() {
     const used = this.imageRefs();

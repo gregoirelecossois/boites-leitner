@@ -80,7 +80,7 @@ export class ErreurApi extends Error {
   }
 }
 
-async function appel<T>(methode: string, chemin: string, corps?: unknown, opts: { brut?: Blob; keepalive?: boolean } = {}): Promise<T> {
+export async function appel<T>(methode: string, chemin: string, corps?: unknown, opts: { brut?: Blob; keepalive?: boolean } = {}): Promise<T> {
   const S = store();
   if (!S) throw new ErreurApi(0, 'Aucun serveur configuré.');
   const headers: Record<string, string> = {};
@@ -116,18 +116,19 @@ async function appel<T>(methode: string, chemin: string, corps?: unknown, opts: 
 // Ce que renvoie le serveur, et sa traduction en objets du Repo
 // ---------------------------------------------------------------------------
 
-interface CarteServeur {
+export interface CarteServeur {
   id: number;
   recto: Face;
   verso: Face;
   tags: string[];
   proprio: 'moi' | 'etablissement' | 'eleve';
   origine: number | null;
+  auteur?: string | null;
   cree_le: string;
   maj_le: string;
 }
 
-interface LigneBoite {
+export interface LigneBoite {
   carte: number;
   boite: number;
   echeance: string;
@@ -151,7 +152,7 @@ interface ReponseBoite {
 
 const AUTEUR_ETAB = 'etablissement';
 
-function versContenu(c: CarteServeur, moi: string): CardContent {
+export function versContenu(c: CarteServeur, moi: string): CardContent {
   const mienne = c.proprio === 'moi';
   return {
     id: 'L' + c.id,
@@ -166,7 +167,7 @@ function versContenu(c: CarteServeur, moi: string): CardContent {
   };
 }
 
-function versEtat(l: LigneBoite, moi: string): CardState {
+export function versEtat(l: LigneBoite, moi: string): CardState {
   return {
     id: 'b' + l.carte,
     ownerId: moi,
@@ -183,7 +184,7 @@ function versEtat(l: LigneBoite, moi: string): CardState {
   };
 }
 
-function refsImages(...faces: Face[]): string[] {
+export function refsImages(...faces: Face[]): string[] {
   const out: string[] = [];
   for (const f of faces) for (const e of f.els) if (e.kind === 'image' && isImageRef(e.src)) out.push(e.src);
   return out;
@@ -228,17 +229,17 @@ function ouvrirCache(): Promise<IDBDatabase | null> {
   });
 }
 
-async function lireCache(cle: string): Promise<Cache | null> {
+export async function lireCache<T = Cache>(cle: string): Promise<T | null> {
   const d = await ouvrirCache();
   if (!d) return null;
   return new Promise((resolve) => {
     const r = d.transaction('kv').objectStore('kv').get(cle);
-    r.onsuccess = () => resolve((r.result as Cache) ?? null);
+    r.onsuccess = () => resolve((r.result as T) ?? null);
     r.onerror = () => resolve(null);
   });
 }
 
-async function ecrireCache(cle: string, c: Cache): Promise<void> {
+export async function ecrireCache(cle: string, c: unknown): Promise<void> {
   const d = await ouvrirCache();
   if (!d) return;
   await new Promise<void>((resolve) => {
@@ -601,6 +602,14 @@ export class EnvoiServeur implements StorageAdapter {
 // Ouverture de la boîte
 // ---------------------------------------------------------------------------
 
+/** Les images des cartes : téléchargées une fois, puis gardées sur le poste (elles ne changent jamais). */
+export function imagesEnLigne() {
+  configurerImages({
+    base: 'leitner-en-ligne-images',
+    distant: (ref) => appel<Blob>('GET', '/api/leitner/image/' + ref.slice(4)).catch(() => null),
+  });
+}
+
 export interface BoiteEnLigne {
   user: User;
   classe: ClassRoom;
@@ -613,7 +622,7 @@ export interface BoiteEnLigne {
   images: { octets: number; max: number | null } | null;
 }
 
-const COULEURS = ['#f6b3c2', '#f8cba3', '#f3e19b', '#b8dfbf', '#b5d3ef', '#d6c3ef', '#f2c6de'];
+export const COULEURS = ['#f6b3c2', '#f8cba3', '#f3e19b', '#b8dfbf', '#b5d3ef', '#d6c3ef', '#f2c6de'];
 
 /**
  * Ouvre la boîte du compte connecté : envoie d'abord ce qui attendait sur ce poste,
@@ -675,11 +684,7 @@ export async function ouvrirBoite(): Promise<BoiteEnLigne> {
     throw new ErreurApi(0, 'Impossible de joindre le serveur, et ta boîte n’a encore jamais été ouverte sur ce poste.');
   }
 
-  // les images des cartes : téléchargées une fois, puis gardées sur le poste (elles ne changent jamais)
-  configurerImages({
-    base: 'leitner-en-ligne-images',
-    distant: (ref) => appel<Blob>('GET', '/api/leitner/image/' + ref.slice(4)).catch(() => null),
-  });
+  imagesEnLigne();
 
   const classe: ClassRoom = { id: 'classe-en-ligne', name: eleve.classe ?? '', teacherId: '', errorRule: c.reglage };
   const user: User = {

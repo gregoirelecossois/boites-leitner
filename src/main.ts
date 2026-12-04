@@ -15,6 +15,7 @@ import {
   type BoiteEnLigne,
   type EtatEnvoi,
 } from './data/online';
+import { EspaceProf } from './data/onlineProf';
 import { repo } from './data/repo';
 import type { User } from './data/types';
 import { sfx } from './engine/audio';
@@ -23,13 +24,16 @@ import { Game } from './engine/game';
 import { avatar, el, esc, root, toast } from './ui/dom';
 import { StudentUi } from './ui/student';
 import { TeacherUi } from './ui/teacher';
+import { TeacherOnlineUi } from './ui/teacherOnline';
 
 let game: Game;
 let editor: Editor;
 let current: { unmount(): void } | null = null;
-let teacherUi: TeacherUi | null = null;
+let teacherUi: TeacherUi | TeacherOnlineUi | null = null;
 /** la boîte en ligne du compte connecté, si elle a pu s'ouvrir */
 let enLigne: BoiteEnLigne | null = null;
+/** l'espace en ligne du compte enseignant connecté, s'il a pu s'ouvrir */
+let espace: EspaceProf | null = null;
 /** message à afficher sur l'écran d'accueil (boîte en ligne impossible à ouvrir) */
 let erreurAccueil = '';
 
@@ -65,7 +69,17 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
   wrap.appendChild(card);
   const err = erreurAccueil ? `<p class="err">${esc(erreurAccueil)}</p>` : '';
   const compte = comptesDisponibles() ? compteConnecte() : null;
-  if (step === 'role' && enLigne) {
+  if (step === 'role' && espace) {
+    // enseignant connecté à l'atelier
+    card.innerHTML = `
+      <h1><span>🌸</span> Bonjour ${esc(espace.compte.prenom)}</h1>
+      <p class="sub">Vos classes de l’atelier vous attendent.</p>
+      <div class="role-grid">
+        <button class="role" data-r="prof"><span class="emo">🍵</span>Mon espace enseignant<small>Suivi, cartes, envois</small></button>
+        <button class="role" data-r="logout"><span class="emo">👋</span>Se déconnecter<small>Pour changer de compte</small></button>
+      </div>
+      <button class="link" data-r="local">Utiliser sans compte, sur ce poste (mode libre)</button>`;
+  } else if (step === 'role' && enLigne) {
     // connecté à l'atelier : sa boîte, ou changer d'élève
     const u = enLigne.user;
     card.innerHTML = `
@@ -77,7 +91,13 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
       </div>
       <button class="link" data-r="local">Utiliser sans compte, sur ce poste (mode libre)</button>`;
   } else if (step === 'role') {
-    const parCompte = comptesDisponibles();
+    // sans compte (page ouverte en file://, ou « mode libre » choisi) : tout reste sur ce poste
+    const local = !comptesDisponibles() || modeLocalChoisi();
+    const enLigneBtn = compte
+      ? `<button class="role" data-r="online"><span class="emo">${compte.role === 'prof' ? '🍵' : '🎒'}</span>${
+          compte.role === 'prof' ? 'Mon espace en ligne' : 'Ma boîte en ligne'
+        }<small>${esc(compte.prenom)}, avec ton compte</small></button>`
+      : '';
     card.innerHTML = `
       <h1><span>🌸</span> Ma boîte à savoirs</h1>
       <p class="sub">Révise tranquillement, une carte après l’autre.</p>
@@ -85,12 +105,14 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
       <div class="role-grid">
         ${
           compte
-            ? `<button class="role" data-r="online"><span class="emo">🎒</span>Ma boîte en ligne<small>${esc(compte.prenom)}, avec ton compte</small></button>`
-            : parCompte
-              ? `<button class="role" data-r="login"><span class="emo">🎒</span>Je suis élève<small>Avec mes identifiants de l’atelier</small></button>`
-              : `<button class="role" data-r="student"><span class="emo">🎒</span>Je suis élève<small>J’ouvre ma boîte</small></button>`
+            ? enLigneBtn +
+              '<button class="role" data-r="teacher"><span class="emo">🍵</span>Enseignant·e, sur ce poste<small>Démo locale, sans serveur</small></button>'
+            : !local
+              ? `<button class="role" data-r="login"><span class="emo">🎒</span>Je suis élève<small>Avec mes identifiants de l’atelier</small></button>
+                 <button class="role" data-r="login"><span class="emo">🍵</span>Je suis enseignant·e<small>Avec mon compte de l’atelier</small></button>`
+              : `<button class="role" data-r="student"><span class="emo">🎒</span>Je suis élève<small>J’ouvre ma boîte</small></button>
+                 <button class="role" data-r="teacher"><span class="emo">🍵</span>Je suis enseignant·e<small>Progrès, cartes, import</small></button>`
         }
-        <button class="role" data-r="teacher"><span class="emo">🍵</span>Je suis enseignant·e<small>Progrès, cartes, import</small></button>
       </div>
       <button class="link" data-r="free">Utiliser sans classe (mode libre)</button>`;
   } else if (step === 'class') {
@@ -117,6 +139,7 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
     sfx.select();
     const r = b.dataset.r;
     if (r === 'box') openOnline();
+    else if (r === 'prof') openTeacherOnline();
     else if (r === 'logout') {
       b.disabled = true;
       void deconnecter().finally(() => changerDeMode(false));
@@ -195,6 +218,25 @@ function openOnline() {
   if (b.horsLigne) toast('📴 Pas de réseau : ta boîte s’ouvre telle qu’elle était à ta dernière visite sur ce poste.');
 }
 
+function openTeacherOnline() {
+  const e = espace!;
+  clearUi();
+  game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
+  teacherUi = new TeacherOnlineUi(game, editor, e, {
+    onExit: () => {
+      teacherUi = null;
+      startScreen('role');
+    },
+    viewStudent: async (id) => {
+      const b = await e.boiteEleve(id);
+      repo.montrer(b);
+      openStudent(b.user, true);
+    },
+  });
+  teacherUi.mount();
+  current = teacherUi;
+}
+
 function openTeacher(t: User) {
   clearUi();
   game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
@@ -218,9 +260,23 @@ function backToTeacher() {
   current = t;
 }
 
-/** Connecté à l'atelier (et pas en mode libre) : on ouvre sa boîte en ligne. */
+/** Connecté à l'atelier (et pas en mode libre) : on ouvre sa boîte, ou l'espace enseignant. */
 async function chargerEnLigne(): Promise<boolean> {
-  if (!comptesDisponibles() || modeLocalChoisi() || !compteConnecte()) return false;
+  const compte = comptesDisponibles() && !modeLocalChoisi() ? compteConnecte() : null;
+  if (!compte) return false;
+  if (compte.role === 'prof') {
+    try {
+      espace = await EspaceProf.ouvrir();
+      repo.loadProf();
+      return true;
+    } catch (e) {
+      erreurAccueil =
+        e instanceof ErreurApi && e.statut === 401
+          ? 'Votre session a expiré : reconnectez-vous.'
+          : 'Impossible d’ouvrir l’espace enseignant : ' + String((e as Error)?.message ?? e);
+      return false;
+    }
+  }
   try {
     const b = await ouvrirBoite();
     b.stockage.surErreur = (m) => toast('⚠️ ' + m);
@@ -243,7 +299,8 @@ async function boot() {
   editor = new Editor(game);
   (window as any).__game = game;
   if (import.meta.env.DEV) Object.assign(window, { __repo: repo, __editor: editor });
-  if (enLigne) openOnline();
+  if (espace) openTeacherOnline();
+  else if (enLigne) openOnline();
   else startScreen('role');
   document.getElementById('loading')?.classList.add('gone');
   setTimeout(() => document.getElementById('loading')?.remove(), 800);
