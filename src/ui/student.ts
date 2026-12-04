@@ -19,7 +19,13 @@ export class StudentUi {
     private game: Game,
     private editor: Editor,
     private user: User,
-    private opts: { readOnly?: boolean; onExit: () => void },
+    private opts: {
+      readOnly?: boolean;
+      onExit: () => void;
+      /** en ligne : pastille d'état de l'envoi au serveur, placée avant les boutons */
+      badge?: HTMLElement;
+      exitTitle?: string;
+    },
   ) {}
 
   mount() {
@@ -44,7 +50,8 @@ export class StudentUi {
     actions.innerHTML = `
       <button class="icon-btn" data-a="mute" title="Son">${sfx.muted ? '🔇' : '🔊'}</button>
       <button class="icon-btn" data-a="settings" title="Réglages">⚙️</button>
-      <button class="icon-btn" data-a="exit" title="Changer d’utilisateur">🚪</button>`;
+      <button class="icon-btn" data-a="exit" title="${esc(this.opts.exitTitle ?? 'Changer d’utilisateur')}">🚪</button>`;
+    if (this.opts.badge) actions.prepend(this.opts.badge);
     actions.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;

@@ -15,12 +15,29 @@ export function isImageRef(src: string): boolean {
   return src.startsWith(IMG_PREFIX);
 }
 
-const DB_NAME = 'leitner-cosy-images';
 const STORE = 'img';
-
-let dbPromise: Promise<IDBDatabase | null> | null = null;
 const memory = new Map<string, Blob>();
 const urls = new Map<string, string>();
+
+/** Base IndexedDB des images. En ligne, une base À PART : le ménage du mode local
+ *  (images que plus aucune carte locale n'utilise) ne doit pas toucher aux images
+ *  d'un élève connecté, ni à ses photos pas encore envoyées. */
+let dbName = 'leitner-cosy-images';
+/** En ligne : va chercher sur le serveur une image absente du poste. */
+let distant: ((ref: string) => Promise<Blob | null>) | null = null;
+
+export function configurerImages(opts: { base?: string; distant?: (ref: string) => Promise<Blob | null> }) {
+  if (opts.base && opts.base !== dbName) {
+    dbName = opts.base;
+    dbPromise = null;
+    memory.clear();
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls.clear();
+  }
+  distant = opts.distant ?? null;
+}
+
+let dbPromise: Promise<IDBDatabase | null> | null = null;
 /** Images rangées pendant cette visite : le ménage des images orphelines ne les touche pas. */
 const recent = new Set<string>();
 export function recentImageRefs(): ReadonlySet<string> {
@@ -32,7 +49,7 @@ function db(): Promise<IDBDatabase | null> {
     dbPromise = new Promise((resolve) => {
       try {
         if (!('indexedDB' in window)) return resolve(null);
-        const req = indexedDB.open(DB_NAME, 1);
+        const req = indexedDB.open(dbName, 1);
         req.onupgradeneeded = () => req.result.createObjectStore(STORE);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -79,11 +96,28 @@ export async function getImageBlob(ref: string): Promise<Blob | null> {
 }
 
 /** Adresse affichable (object URL) d'une image rangée, ou null si elle est introuvable. */
+const enVol = new Map<string, Promise<Blob | null>>();
+
 export async function imageUrl(ref: string): Promise<string | null> {
   const known = urls.get(ref);
   if (known) return known;
-  const b = await getImageBlob(ref);
+  let b = await getImageBlob(ref);
+  if (!b && distant) {
+    // une seule demande par image, même si dix cartes l'affichent en même temps
+    let p = enVol.get(ref);
+    if (!p) {
+      const charger = distant;
+      p = charger(ref).then(async (blob) => {
+        if (blob) await putImageAs(ref, blob);
+        return blob;
+      }).catch(() => null).finally(() => enVol.delete(ref));
+      enVol.set(ref, p);
+    }
+    b = await p;
+  }
   if (!b) return null;
+  const again = urls.get(ref);
+  if (again) return again;
   const u = URL.createObjectURL(b);
   urls.set(ref, u);
   return u;

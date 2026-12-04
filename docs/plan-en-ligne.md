@@ -1,6 +1,6 @@
 # Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
 
-Plan rédigé le 4 décembre 2026. **Étapes 1 et 2 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
+Plan rédigé le 4 décembre 2026. **Étapes 1 à 3 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
 
 **Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
 l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
@@ -120,8 +120,28 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    plus ; `GET /api/prof/leitner/cartes` et `GET /api/leitner/boite` acceptent `?depuis=` pour ne
    renvoyer que les cartes modifiées ; une révision porte l'état obtenu (boîte, échéance) calculé
    par le navigateur, le serveur ne fait que borner les valeurs.
-3. **Leitner en ligne, côté élève** — adaptateur de stockage serveur derrière le `Repo` existant
-   (cache IndexedDB par élève, envoi différé, reprise après coupure réseau), connexion partagée.
+3. ✅ **Leitner en ligne, côté élève** (fait le 4 déc. 2026) — `src/data/online.ts` : la file
+   d'envoi au serveur prend la place d'IndexedDB derrière le `Repo` (`repo.loadOnline`), le moteur
+   et l'interface n'ont pas changé. Chaque écriture devient une opération gardée sur le poste
+   (cache IndexedDB `leitner-en-ligne`, une entrée par compte) jusqu'à ce que le serveur l'accepte :
+   révisions groupées par lots, nouvelle carte précédée de ses photos, copie d'une carte du prof
+   (`origine`), retrait. Coupure réseau → pastille 📴, nouvel essai de 3 s à 60 s, rien n'est
+   perdu ; page fermée → les révisions partent en `keepalive`. Au démarrage : la file part
+   d'abord, puis `GET /boite?depuis=` ; sans réseau, la boîte s'ouvre depuis le cache.
+   Connexion : `public/atelier/` (copie de `config.js`, `store.js`, `compte.js` par
+   `npm run sync:atelier`) ; `store.js` expose désormais `adresse()`, `jeton()`,
+   `sessionExpiree()` et `compte.js` `AtlCompte.ouvrir()` (dépôt de l'atelier, non commité).
+   Élève connecté → sa boîte s'ouvre directement ; en sortant : rouvrir, se déconnecter, ou
+   « mode libre » (local, pour l'onglet). Non connecté : « Je suis élève » ouvre la connexion de
+   l'atelier ; « enseignant·e » reste local jusqu'à l'étape 4.
+   Essayé dans le navigateur contre l'API sur PGlite : paquet de la 5A qui tombe du ciel,
+   3 révisions (compteurs et historique identiques côté prof), carte avec photo, copie modifiée
+   d'une carte du prof, retrait, révision hors ligne → rechargement hors ligne → envoi au retour
+   du serveur (avec son heure d'origine), correction du prof reçue par `?depuis=`, nouveau poste
+   (cache vide : tout est relu, la photo téléchargée), mode libre, déconnexion.
+   *Essai local* : `localStorage.leitner_api_dev = 'http://127.0.0.1:8399'` (localhost seulement).
+   *À savoir* : le cache de la boîte reste sur le poste après déconnexion (comme celui de
+   l'atelier) ; il n'est lu qu'une fois le même compte reconnecté.
 4. **Leitner en ligne, côté enseignant** — classes lues depuis l'atelier, paquets, suivi ; bouton
    « Envoyer mes cartes locales au serveur » pour reprendre ce qui a déjà été créé.
 5. **Lien depuis `prof.html`** vers le suivi Leitner de la classe.

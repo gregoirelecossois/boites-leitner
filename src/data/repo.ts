@@ -47,6 +47,10 @@ export class Repo {
   private storage!: StorageAdapter;
   private pending = new Map<string, unknown | null>();
   private flushTimer = 0;
+  /** 'online' : la boîte d'un compte de l'atelier, écrite sur le serveur (voir online.ts) */
+  mode: 'local' | 'online' = 'local';
+  /** en ligne : cartes que le serveur vient de livrer, elles tomberont du ciel à l'ouverture */
+  private fresh: CardState[] = [];
 
   private map(kind: Kind): Map<string, any> {
     switch (kind) {
@@ -70,6 +74,31 @@ export class Repo {
     if (this.users.size === 0) this.seed();
     window.addEventListener('pagehide', () => this.flush());
     void this.cleanupImages();
+  }
+
+  /**
+   * Ouvre la boîte en ligne d'un élève : le Repo ne contient qu'elle, et ses écritures
+   * partent vers `storage` (la file d'envoi au serveur) au lieu d'IndexedDB.
+   */
+  loadOnline(
+    storage: StorageAdapter & { auDepart(): void },
+    d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[]; fresh: CardState[] },
+  ) {
+    this.mode = 'online';
+    this.storage = storage;
+    this.users.set(d.user.id, d.user);
+    this.classes.set(d.classe.id, d.classe);
+    for (const c of d.contents) this.contents.set(c.id, c);
+    for (const s of d.states) this.states.set(s.id, s);
+    this.fresh = d.fresh;
+    const partir = () => {
+      clearTimeout(this.flushTimer);
+      void this.flush().then(() => storage.auDepart());
+    };
+    window.addEventListener('pagehide', partir);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') partir();
+    });
   }
 
   /** Supprime les images que plus aucune carte n'utilise (carte effacée, image remplacée). */
@@ -176,6 +205,12 @@ export class Repo {
 
   /** Crée les cartes des devoirs du prof qui ne sont pas encore dans la boîte de l'élève. */
   syncAssignments(student: User): CardState[] {
+    if (this.mode === 'online') {
+      // c'est le serveur qui livre les paquets : il a dit lesquels sont nouveaux
+      const f = this.fresh.filter((s) => s.ownerId === student.id && this.states.has(s.id));
+      this.fresh = [];
+      return f;
+    }
     const created: CardState[] = [];
     const have = new Set<string>(student.removed ?? []);
     for (const s of this.statesOf(student.id)) {

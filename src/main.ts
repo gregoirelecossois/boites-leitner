@@ -5,12 +5,22 @@ import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './styles.css';
+import {
+  compteConnecte,
+  comptesDisponibles,
+  deconnecter,
+  ErreurApi,
+  ouvrirBoite,
+  ouvrirConnexion,
+  type BoiteEnLigne,
+  type EtatEnvoi,
+} from './data/online';
 import { repo } from './data/repo';
 import type { User } from './data/types';
 import { sfx } from './engine/audio';
 import { Editor } from './engine/editor';
 import { Game } from './engine/game';
-import { avatar, el, esc, root } from './ui/dom';
+import { avatar, el, esc, root, toast } from './ui/dom';
 import { StudentUi } from './ui/student';
 import { TeacherUi } from './ui/teacher';
 
@@ -18,6 +28,29 @@ let game: Game;
 let editor: Editor;
 let current: { unmount(): void } | null = null;
 let teacherUi: TeacherUi | null = null;
+/** la boîte en ligne du compte connecté, si elle a pu s'ouvrir */
+let enLigne: BoiteEnLigne | null = null;
+/** message à afficher sur l'écran d'accueil (boîte en ligne impossible à ouvrir) */
+let erreurAccueil = '';
+
+// « Mode libre » choisi alors qu'un compte est connecté : pour cet onglet seulement.
+const MODE_LOCAL = 'leitner_local';
+function modeLocalChoisi() {
+  try {
+    return sessionStorage.getItem(MODE_LOCAL) === '1';
+  } catch {
+    return false;
+  }
+}
+function changerDeMode(local: boolean) {
+  try {
+    if (local) sessionStorage.setItem(MODE_LOCAL, '1');
+    else sessionStorage.removeItem(MODE_LOCAL);
+  } catch {
+    /* rien */
+  }
+  location.reload();
+}
 
 function clearUi() {
   current?.unmount();
@@ -30,12 +63,33 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
   const wrap = el('div', 'start');
   const card = el('div', 'start-card');
   wrap.appendChild(card);
-  if (step === 'role') {
+  const err = erreurAccueil ? `<p class="err">${esc(erreurAccueil)}</p>` : '';
+  const compte = comptesDisponibles() ? compteConnecte() : null;
+  if (step === 'role' && enLigne) {
+    // connecté à l'atelier : sa boîte, ou changer d'élève
+    const u = enLigne.user;
+    card.innerHTML = `
+      <h1><span>🌸</span> Bonjour ${esc(u.name)}</h1>
+      <p class="sub">${enLigne.classe.name ? `Classe ${esc(enLigne.classe.name)} · ` : ''}ta boîte t’attend.</p>
+      <div class="role-grid">
+        <button class="role" data-r="box"><span class="emo">🎒</span>Ouvrir ma boîte<small>Sur ce poste ou un autre</small></button>
+        <button class="role" data-r="logout"><span class="emo">👋</span>Se déconnecter<small>Pour changer d’élève</small></button>
+      </div>
+      <button class="link" data-r="local">Utiliser sans compte, sur ce poste (mode libre)</button>`;
+  } else if (step === 'role') {
+    const parCompte = comptesDisponibles();
     card.innerHTML = `
       <h1><span>🌸</span> Ma boîte à savoirs</h1>
       <p class="sub">Révise tranquillement, une carte après l’autre.</p>
+      ${err}
       <div class="role-grid">
-        <button class="role" data-r="student"><span class="emo">🎒</span>Je suis élève<small>J’ouvre ma boîte</small></button>
+        ${
+          compte
+            ? `<button class="role" data-r="online"><span class="emo">🎒</span>Ma boîte en ligne<small>${esc(compte.prenom)}, avec ton compte</small></button>`
+            : parCompte
+              ? `<button class="role" data-r="login"><span class="emo">🎒</span>Je suis élève<small>Avec mes identifiants de l’atelier</small></button>`
+              : `<button class="role" data-r="student"><span class="emo">🎒</span>Je suis élève<small>J’ouvre ma boîte</small></button>`
+        }
         <button class="role" data-r="teacher"><span class="emo">🍵</span>Je suis enseignant·e<small>Progrès, cartes, import</small></button>
       </div>
       <button class="link" data-r="free">Utiliser sans classe (mode libre)</button>`;
@@ -62,7 +116,14 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
     sfx.unlock();
     sfx.select();
     const r = b.dataset.r;
-    if (r === 'student') startScreen('class');
+    if (r === 'box') openOnline();
+    else if (r === 'logout') {
+      b.disabled = true;
+      void deconnecter().finally(() => changerDeMode(false));
+    } else if (r === 'local') changerDeMode(true);
+    else if (r === 'online') changerDeMode(false);
+    else if (r === 'login') ouvrirConnexion(); // la connexion réussie recharge la page
+    else if (r === 'student') startScreen('class');
     else if (r === 'teacher') startScreen('teacher');
     else if (r === 'back') startScreen('role');
     else if (r === 'free') {
@@ -95,6 +156,45 @@ function openStudent(u: User, readOnly = false) {
   current = ui;
 }
 
+/** Pastille ☁️ : où en est l'envoi au serveur. */
+function badgeEnvoi(b: BoiteEnLigne): HTMLElement {
+  const n = el('button', 'icon-btn sync');
+  const textes: Record<EtatEnvoi, string> = {
+    ok: 'Ta boîte est enregistrée sur le serveur.',
+    envoi: 'Enregistrement en cours…',
+    'hors-ligne': 'Pas de réseau : tes révisions sont gardées sur ce poste, elles partiront dès le retour du réseau.',
+    expire: 'Ta session a expiré : reconnecte-toi pour enregistrer tes révisions.',
+  };
+  const poser = (e: EtatEnvoi) => {
+    n.className = 'icon-btn sync ' + e;
+    n.textContent = e === 'hors-ligne' ? '📴' : '☁️';
+    n.title = textes[e];
+  };
+  poser(b.horsLigne ? 'hors-ligne' : b.stockage.etatActuel());
+  b.stockage.surEtat = poser;
+  n.onclick = () => {
+    const e = b.stockage.etatActuel();
+    if (e === 'expire') ouvrirConnexion();
+    else if (e === 'hors-ligne') void b.stockage.envoyer().then((ok) => toast(ok ? '☁️ Tout est enregistré.' : textes['hors-ligne']));
+    else toast(textes[e]);
+  };
+  return n;
+}
+
+function openOnline() {
+  const b = enLigne!;
+  clearUi();
+  game.loadOwner(b.user);
+  const ui = new StudentUi(game, editor, b.user, {
+    onExit: () => startScreen('role'),
+    exitTitle: 'Quitter ma boîte',
+    badge: badgeEnvoi(b),
+  });
+  ui.mount();
+  current = ui;
+  if (b.horsLigne) toast('📴 Pas de réseau : ta boîte s’ouvre telle qu’elle était à ta dernière visite sur ce poste.');
+}
+
 function openTeacher(t: User) {
   clearUi();
   game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
@@ -118,13 +218,33 @@ function backToTeacher() {
   current = t;
 }
 
+/** Connecté à l'atelier (et pas en mode libre) : on ouvre sa boîte en ligne. */
+async function chargerEnLigne(): Promise<boolean> {
+  if (!comptesDisponibles() || modeLocalChoisi() || !compteConnecte()) return false;
+  try {
+    const b = await ouvrirBoite();
+    b.stockage.surErreur = (m) => toast('⚠️ ' + m);
+    repo.loadOnline(b.stockage, b);
+    enLigne = b;
+    return true;
+  } catch (e) {
+    erreurAccueil =
+      e instanceof ErreurApi && e.statut === 401
+        ? 'Ta session a expiré : reconnecte-toi.'
+        : String((e as Error)?.message ?? e);
+    return false;
+  }
+}
+
 async function boot() {
-  await repo.load();
+  if (!(await chargerEnLigne())) await repo.load();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   game = await Game.create(canvas);
   editor = new Editor(game);
   (window as any).__game = game;
-  startScreen('role');
+  if (import.meta.env.DEV) Object.assign(window, { __repo: repo, __editor: editor });
+  if (enLigne) openOnline();
+  else startScreen('role');
   document.getElementById('loading')?.classList.add('gone');
   setTimeout(() => document.getElementById('loading')?.remove(), 800);
 }
