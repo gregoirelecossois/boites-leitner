@@ -1,0 +1,132 @@
+# Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
+
+Plan rédigé le 4 décembre 2026. **Étape 1 faite** (branche `feat/etape1-volume`) ; choix du § 7 validés.
+
+**Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
+l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
+**Dimensionnement** : 4 classes × 16 élèves, sur plusieurs années, dans le plan Free alwaysdata
+(1 Go disque, 256 Mo RAM, 0,25 CPU — 13 Mo occupés aujourd'hui).
+
+---
+
+## 1. Principes
+
+- **Une seule connexion.** Leitner et l'atelier sont publiés sous `gregoirelecossois.github.io` :
+  même origine, donc même `atl_session`. Un élève connecté à l'atelier ouvre sa boîte sans rien
+  retaper. Sinon, c'est l'écran de connexion de l'atelier qui s'affiche (copie de
+  `scripts/compte.js` / `store.js` / `config.js`, synchronisée comme pour « Le PC »).
+- **Une seule API.** Pas de second serveur : un module `api/leitner.js` dans le dépôt de l'atelier,
+  branché dans la table `ROUTES` de `server.js`. Mêmes sessions, mêmes établissements, mêmes
+  classes, même cloisonnement (`sessionProf()` → 404 hors établissement).
+- **Les classes et les élèves se gèrent dans `prof.html`**, pas dans Leitner. En mode en ligne,
+  Leitner masque sa propre gestion des classes et renvoie vers le tableau de bord.
+- **Le mode local reste intact** : `file://`, « mode libre » et invité continuent de stocker dans
+  IndexedDB, comme aujourd'hui.
+- **Durée de vie = celle du compte.** Toutes les données élève sont en `on delete cascade` sur
+  `comptes` : la « 🎓 Nouvelle année » et le plafond de 60 mois les effacent avec le compte.
+  C'est ce qui empêche le volume de grossir indéfiniment.
+
+## 2. Les trois garde-fous de volume
+
+### a) Traits de crayon arrondis — à faire, gain ×2,7 sans perte visible
+Mesuré le 4 déc. 2026 dans l'appli (rendu réel de `faceRenderer`, face de 2 400 points écrite à la
+main) : **140 Ko → 51 Ko** en JSON. Coordonnées à 4 décimales (1/10 000 de largeur de carte =
+0,1 px sur la texture 1024 px), pression à 2 décimales. Comparaison pixel à pixel : seuls des
+pixels isolés de bord de trait changent ; à l'œil, même zoomé ×5, les deux dessins sont identiques.
+PostgreSQL compresse ensuite tout seul les grosses valeurs (TOAST) : ~15–25 Ko stockés.
+
+Sans arrondi, une face écrite à la main pèse autant qu'une photo : c'est le premier poste de
+volume si les élèves écrivent leurs cartes au stylet. L'arrondi se fait **à la fin du trait**,
+dans l'éditeur : ce qu'on voit à l'écran est exactement ce qui est enregistré.
+
+### b) Images allégées et rangées à part
+- Réduction à **800 px** de grand côté, **WebP qualité 0,8** (repli JPEG 0,8) : ~40–70 Ko, contre
+  ~250 Ko aujourd'hui (1000 px JPEG 0,85, encodé en base64 dans la carte).
+- Stockées dans leur propre table, en binaire (`bytea`, pas de base64 : −25 %), **dédoublonnées
+  par empreinte SHA-256** : une image envoyée à 3 classes n'existe qu'une fois.
+- La carte ne contient plus que `src: "img:<empreinte SHA-256>"` — la même référence en local et sur le serveur, donc rien à réécrire au passage en ligne. Le navigateur télécharge l'image une seule fois
+  (avec le jeton), puis la garde dans IndexedDB : une image ne change jamais.
+- Plafonds réglables dans `~/api/.env` : 150 Ko par image, **8 Mo par élève**, 400 Mo pour toute la
+  table. Plafond atteint → l'ajout de photo est refusé avec un message clair ; réviser, créer des
+  cartes texte/dessin et les jeux de l'atelier continuent.
+
+### c) Historique des révisions purgé à 12 mois
+Comme le `journal` de l'atelier. Les statistiques du prof (7 jours, taux de réussite) n'utilisent
+que le récent ; les compteurs `vues / ok / ko` de chaque carte restent, eux, pour toujours.
+
+### Estimation après garde-fous (64 élèves)
+| Poste | Par an |
+|---|---|
+| Cartes du prof (1 200, dont 20 % illustrées) | ~15 Mo |
+| Cartes d'élèves (100 par élève, moitié manuscrites) | ~15–25 Mo |
+| Photos d'élèves (20 par élève) | ~50–80 Mo |
+| Boîtes + historique 12 mois | ~25 Mo |
+| **Total** | **~100–150 Mo/an**, plafonné par la purge des départs |
+
+Régime stable sur plusieurs années : **~300–400 Mo sur 1 Go**. Mémoire et CPU : la 3D tourne
+chez l'élève ; le serveur ne lit et n'écrit que de petits JSON et sert des images une seule fois
+par poste.
+
+## 3. Schéma (ajouté à `api/schema.sql`, tout en `if not exists`)
+
+| Table | Rôle |
+|---|---|
+| `leitner_cartes` | contenu d'une carte (recto/verso jsonb, tags). `etablissement_id`, `auteur_id`, `proprietaire_id` (null = carte du prof, appartient à l'établissement comme les modèles MakeCode ; sinon carte d'élève, cascade) |
+| `leitner_paquets` / `leitner_paquets_cartes` | paquets de cartes préparés par le prof |
+| `leitner_paquets_classes` / `leitner_paquets_eleves` | à qui un paquet est envoyé (classe entière ou certains élèves) |
+| `leitner_boites` | une ligne par (élève, carte) : boîte 0–5, échéance, ordre, vues/ok/ko, `retiree` (carte supprimée par l'élève, ne revient pas) |
+| `leitner_revisions` | historique daté, purgé à 12 mois |
+| `leitner_images` | binaire, type, taille, empreinte, `etablissement_id`, `proprietaire_id` |
+| `leitner_reglages_classes` | règle d'erreur par classe (retour en boîte 1 / recul d'une boîte) |
+
+## 4. Routes
+
+**Élève**
+- `GET  /api/leitner/boite` — boîte + contenus + cartes nouvellement envoyées (elles « tombent du
+  ciel » dans la boîte 1, comme aujourd'hui).
+- `PUT  /api/leitner/revisions` — lot de déplacements (envoi différé, comme `store.js`).
+- `PUT  /api/leitner/carte`, `DELETE /api/leitner/carte/:id` — ses propres cartes ; retirer une
+  carte du prof de sa boîte.
+- `POST /api/leitner/image`, `GET /api/leitner/image/:id`.
+
+**Enseignant** (portée établissement via `sessionProf()`)
+- `GET /api/prof/leitner/classe/:id` — progrès par élève, cartes les plus difficiles.
+- `GET /api/prof/leitner/eleve/:id` — boîte d'un élève en lecture seule (« 👀 Boîte »).
+- Paquets : lister, créer/modifier, envoyer à une classe ou à des élèves, retirer.
+- `PUT /api/prof/leitner/classe/:id/reglages`.
+
+Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera exception (`/api/leitner/image/<empreinte>`, 64 caractères hexadécimaux) : `trouverRoute()` devra accepter ce motif-là.
+
+## 5. Étapes
+
+1. ✅ **Leitner, sans serveur** (fait le 4 déc. 2026) — `src/data/compact.ts` arrondit les traits à
+   chaque enregistrement de carte ; `prepareImage()` réduit à 800 px en WebP et range l'image dans
+   `src/data/imageStore.ts` (base IndexedDB à part, SHA-256 avec repli JS hors contexte sécurisé) ;
+   ménage des images orphelines au démarrage ; la sauvegarde JSON (version 2) embarque les images.
+   Mesuré : photo réelle 30 → 7 Ko, photo très bruitée 330 → 108 Ko, carte 347 → 6 Ko hors image.
+   Pas de conversion des cartes existantes : ce n'étaient que des exemples.
+2. **API atelier** — schéma, `api/leitner.js`, plafonds, purge ; testé avec PGlite. Ajout de
+   `leitner.js` à `FICHIERS_SUIVIS` et à la ligne `curl` du README. Relever au passage le
+   commentaire « 100 Mo » et `MC_TABLE_MAX_MO`.
+3. **Leitner en ligne, côté élève** — adaptateur de stockage serveur derrière le `Repo` existant
+   (cache IndexedDB par élève, envoi différé, reprise après coupure réseau), connexion partagée.
+4. **Leitner en ligne, côté enseignant** — classes lues depuis l'atelier, paquets, suivi ; bouton
+   « Envoyer mes cartes locales au serveur » pour reprendre ce qui a déjà été créé.
+5. **Lien depuis `prof.html`** vers le suivi Leitner de la classe.
+6. **Mise en service** — déploiement de l'API (recopier → redémarrer → empreinte), essai avec une
+   classe, puis les autres.
+
+## 6. Hors code
+
+- **Registre des traitements** : ajouter les cartes et photos des élèves (nouvelle catégorie de
+  données), mêmes durées que le compte. Mention d'information à compléter.
+- Consigne aux élèves : pas de photo de visage.
+
+## 7. Choix validés le 4 déc. 2026
+
+1. Les cartes du prof appartiennent à l'**établissement** (un collègue peut les réutiliser), comme
+   les modèles MakeCode.
+2. Une carte du prof corrigée après envoi est **mise à jour chez les élèves**, sauf s'ils en ont
+   fait leur propre copie modifiée.
+3. Les élèves peuvent **ajouter des photos**, dans la limite de 8 Mo chacun.
+4. Le prof voit les **cartes créées par ses élèves** (lecture seule).

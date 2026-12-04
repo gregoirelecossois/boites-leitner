@@ -463,7 +463,7 @@ export class TeacherUi {
         <button class="btn ghost" data-reset>↺ Revenir aux données de démo</button>
       </div>
       <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`);
-    m.box.querySelector('[data-exp]')!.addEventListener('click', () => download(`boite-leitner-${new Date().toISOString().slice(0, 10)}.json`, repo.exportJson()));
+    m.box.querySelector('[data-exp]')!.addEventListener('click', async () => download(`boite-leitner-${new Date().toISOString().slice(0, 10)}.json`, await repo.exportJson()));
     m.box.querySelector('[data-imp]')!.addEventListener('click', () => {
       const i = document.createElement('input');
       i.type = 'file';

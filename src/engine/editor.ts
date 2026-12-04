@@ -3,7 +3,7 @@
 // avec un peu d'inertie (ils s'inclinent, la gomme s'écrase et perd des miettes).
 import * as THREE from 'three';
 import { CARD, PENCIL_COLORS } from '../config';
-import { downscaleToDataUrl, fileToDataUrl, pickFile } from '../data/images';
+import { fileToDataUrl, pickFile, prepareImage } from '../data/images';
 import { ASPECT, textFace } from '../data/repo';
 import { mainText, uid, type CardContent, type Face, type FaceEl, type ImageEl, type StrokeEl, type TextEl } from '../data/types';
 import { sfx } from './audio';
@@ -520,7 +520,7 @@ export class Editor {
 
   private async addImage(src: string) {
     try {
-      const img = await downscaleToDataUrl(src, 1000);
+      const img = await prepareImage(src);
       this.snapshot();
       const face = this.faceOf();
       const t = mainText(face);
@@ -528,7 +528,7 @@ export class Editor {
       const maxW = 0.78;
       const maxH = ASPECT * (hasText ? 0.56 : 0.8);
       const k = Math.min(maxW / img.w, maxH / img.h);
-      const el: ImageEl = { kind: 'image', id: uid('i'), src: img.url, x: 0.5, y: hasText ? ASPECT * 0.37 : ASPECT / 2, w: img.w * k, h: img.h * k };
+      const el: ImageEl = { kind: 'image', id: uid('i'), src: img.ref, x: 0.5, y: hasText ? ASPECT * 0.37 : ASPECT / 2, w: img.w * k, h: img.h * k };
       // l'image passe sous les traits déjà dessinés
       face.els.unshift(el);
       if (t && hasText && Math.abs(t.y - ASPECT / 2) < 0.01) t.y = ASPECT * 0.84;

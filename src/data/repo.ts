@@ -1,6 +1,9 @@
 // Dépôt de données en mémoire, persisté via un StorageAdapter.
 import { CARD } from '../config';
+import { compactContent } from './compact';
 import { createStorage, type StorageAdapter } from './db';
+import { fileToDataUrl } from './images';
+import { clearImages, deleteImage, getImageBlob, isImageRef, listImageRefs, putImageAs, recentImageRefs } from './imageStore';
 import { DAY, dueAtFor, startOfDay } from './leitner';
 import {
   uid,
@@ -66,9 +69,28 @@ export class Repo {
     }
     if (this.users.size === 0) this.seed();
     window.addEventListener('pagehide', () => this.flush());
+    void this.cleanupImages();
+  }
+
+  /** Supprime les images que plus aucune carte n'utilise (carte effacée, image remplacée). */
+  private async cleanupImages() {
+    const used = this.imageRefs();
+    // une image ajoutée pendant cette visite peut attendre dans l'éditeur, pas encore enregistrée
+    const recent = recentImageRefs();
+    for (const ref of await listImageRefs()) if (!used.has(ref) && !recent.has(ref)) await deleteImage(ref);
+  }
+
+  /** Toutes les images référencées par au moins une carte. */
+  imageRefs(): Set<string> {
+    const refs = new Set<string>();
+    for (const c of this.contents.values())
+      for (const face of [c.front, c.back])
+        for (const el of face.els) if (el.kind === 'image' && isImageRef(el.src)) refs.add(el.src);
+    return refs;
   }
 
   put<T extends { id: string }>(kind: Kind, obj: T) {
+    if (kind === 'content') compactContent(obj as unknown as CardContent);
     this.map(kind).set(obj.id, obj);
     this.pending.set(`${kind}:${obj.id}`, obj);
     this.schedule();
@@ -185,17 +207,24 @@ export class Repo {
     this.put('review', r);
   }
 
-  exportJson(): string {
+  async exportJson(): Promise<string> {
+    // les images vivent à part : la sauvegarde les embarque, une fois chacune
+    const images: Record<string, string> = {};
+    for (const ref of this.imageRefs()) {
+      const b = await getImageBlob(ref);
+      if (b) images[ref] = await fileToDataUrl(b);
+    }
     return JSON.stringify(
       {
         format: 'leitner-cosy-backup',
-        version: 1,
+        version: 2,
         users: [...this.users.values()],
         classes: [...this.classes.values()],
         contents: [...this.contents.values()],
         states: [...this.states.values()],
         reviews: [...this.reviews.values()],
         assignments: [...this.assignments.values()],
+        images,
       },
       null,
       1,
@@ -205,6 +234,9 @@ export class Repo {
   async importBackup(json: string) {
     const d = JSON.parse(json);
     if (d.format !== 'leitner-cosy-backup') throw new Error('Ce fichier n’est pas une sauvegarde de la boîte.');
+    for (const [ref, url] of Object.entries((d.images ?? {}) as Record<string, string>)) {
+      if (isImageRef(ref)) await putImageAs(ref, await (await fetch(url)).blob());
+    }
     const pairs: Array<[Kind, any[]]> = [
       ['user', d.users], ['class', d.classes], ['content', d.contents],
       ['state', d.states], ['review', d.reviews], ['assign', d.assignments],
@@ -216,6 +248,7 @@ export class Repo {
   async resetAll() {
     for (const k of ['user', 'class', 'content', 'state', 'review', 'assign'] as Kind[]) this.map(k).clear();
     await this.storage.clear();
+    await clearImages();
     this.seed();
     await this.flush();
   }

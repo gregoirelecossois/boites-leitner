@@ -1,5 +1,6 @@
 // Dessin d'une face de carte sur un canvas 2D (utilisé comme texture 3D).
 import { CARD } from '../config';
+import { imageUrl, isImageRef } from '../data/imageStore';
 import type { Face, FaceEl, ImageEl, StrokeEl, TextEl } from '../data/types';
 
 export const ASPECT = CARD.H / CARD.W;
@@ -15,10 +16,13 @@ export function onImageLoaded(fn: () => void) {
 export function getImage(src: string): HTMLImageElement | null {
   let img = imgCache.get(src);
   if (!img) {
-    img = new Image();
-    img.onload = () => asyncListeners.forEach((f) => f());
-    img.src = src;
-    imgCache.set(src, img);
+    const im = new Image();
+    im.onload = () => asyncListeners.forEach((f) => f());
+    imgCache.set(src, im);
+    img = im;
+    // `img:…` : image rangée à part (imageStore), lue de façon asynchrone
+    if (isImageRef(src)) void imageUrl(src).then((u) => { if (u) im.src = u; });
+    else im.src = src;
   }
   return img.complete && img.naturalWidth ? img : null;
 }
