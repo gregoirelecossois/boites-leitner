@@ -10,6 +10,7 @@ import {
   comptesDisponibles,
   deconnecter,
   ErreurApi,
+  nettoyerPoste,
   ouvrirBoite,
   ouvrirConnexion,
   type BoiteEnLigne,
@@ -18,6 +19,7 @@ import {
 import { EspaceProf } from './data/onlineProf';
 import { repo } from './data/repo';
 import type { User } from './data/types';
+import type { CardObject } from './engine/cardObject';
 import { sfx } from './engine/audio';
 import { Editor } from './engine/editor';
 import { Game } from './engine/game';
@@ -168,11 +170,12 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
   game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
 }
 
-function openStudent(u: User, readOnly = false) {
+function openStudent(u: User, readOnly = false, retirer?: (c: CardObject) => Promise<void>) {
   clearUi();
   game.loadOwner(u, { readOnly });
   const ui = new StudentUi(game, editor, u, {
     readOnly,
+    retirer,
     onExit: () => (readOnly && teacherUi ? backToTeacher() : startScreen('role')),
   });
   ui.mount();
@@ -236,7 +239,7 @@ function openTeacherOnline() {
     viewStudent: async (id) => {
       const b = await e.boiteEleve(id);
       repo.montrer(b);
-      openStudent(b.user, true);
+      openStudent(b.user, true, (c) => e.supprimerCarteEleve(id, Number(c.content.id.slice(1))));
     },
   }, classeDemandee());
   teacherUi.mount();
@@ -299,6 +302,8 @@ async function chargerEnLigne(): Promise<boolean> {
 }
 
 async function boot() {
+  // poste partagé : rien ne reste d'un élève qui s'est déconnecté (ici ou dans l'atelier)
+  if (comptesDisponibles()) await nettoyerPoste(compteConnecte()?.id ?? null).catch(() => {});
   if (!(await chargerEnLigne())) await repo.load();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   game = await Game.create(canvas);

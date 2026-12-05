@@ -246,6 +246,18 @@ export class EspaceProf {
     await appel('PUT', `/api/prof/leitner/classe/${classeId}/reglages`, { regleErreur: regle });
   }
 
+  /**
+   * Retire une carte d'un élève qui n'a pas sa place (photo d'un camarade, information
+   * personnelle) : effacée avec ses photos, sans rien toucher d'autre. Déjà partie : rien à faire.
+   */
+  async supprimerCarteEleve(eleveId: number, carteId: number) {
+    try {
+      await appel('DELETE', `/api/prof/leitner/eleve/${eleveId}/carte/${carteId}`);
+    } catch (e) {
+      if ((e as ErreurApi).statut !== 404) throw e;
+    }
+  }
+
   /** La boîte d'un élève, prête à être montrée en lecture seule. */
   async boiteEleve(id: number): Promise<{ user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[] }> {
     const r = await appel<{
