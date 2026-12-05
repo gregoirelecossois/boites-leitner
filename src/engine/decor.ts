@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { matte, woodTexture } from './materials';
-import { Physics } from './physics';
+import { Physics, RAPIER } from './physics';
 import { Mug, Pebbles } from './toys';
 
 export const TABLE = { halfW: 8.5, front: 4.2, back: -9, top: 0 };
@@ -33,7 +33,7 @@ export class Decor {
   private blossoms!: THREE.InstancedMesh;
   private flying: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; spin: THREE.Vector3; life: number; leaf: boolean; slot: number; w: number }[] = [];
   private bubbles: { s: THREE.Sprite; t: number; base: number }[] = [];
-  private backColliders: { c: import('./physics').RAPIER.Collider; z: number }[] = [];
+  private backColliders: { c: RAPIER.Collider; z: number }[] = [];
 
   constructor(private physics: Physics) {
     this.group.add(this.back);
@@ -61,6 +61,8 @@ export class Decor {
     mat.position.set(0, 0.01, 0.6);
     mat.receiveShadow = true;
     this.group.add(mat);
+    // le tapis a son épaisseur : sans lui, une carte posée (1,4 cm) se couchait sur la table, sous la feutrine
+    this.physics.fixedBox(4.6, 0.01, 2.1, { x: 0, y: 0.01, z: 0.6 }, undefined, 0.8);
   }
 
   private buildBonsai() {
@@ -82,11 +84,10 @@ export class Decor {
       new THREE.Vector3(0.35, 1.55, 0),
     ];
     const trunkMat = matte('#8c6a5a');
-    const trunk = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.075, 8), trunkMat);
-    const branch = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.15, 1.0, 0), new THREE.Vector3(-0.5, 1.15, 0.05), new THREE.Vector3(-0.75, 1.12, 0)]), 12, 0.035, 6),
-      trunkMat,
-    );
+    const trunkCurve = new THREE.CatmullRomCurve3(pts);
+    const branchCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.15, 1.0, 0), new THREE.Vector3(-0.5, 1.15, 0.05), new THREE.Vector3(-0.75, 1.12, 0)]);
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 24, 0.075, 8), trunkMat);
+    const branch = new THREE.Mesh(new THREE.TubeGeometry(branchCurve, 12, 0.035, 6), trunkMat);
     g.add(trunk, branch);
     const pinks = ['#f7c3d0', '#f4a9bd', '#fbd6e0', '#f9b8c8'];
     const clusters: Array<[number, number, number, number]> = [
@@ -125,7 +126,32 @@ export class Decor {
       im.frustumCulled = false;
       this.group.add(im);
     }
-    this.backColliders.push({ c: this.physics.fixedBox(0.65, 0.2, 0.4, { x: -3.1, y: 0.2, z: -0.9 }), z: -0.9 });
+    // pot, tronc et branche sont solides : ce qu'on y pousse est dévié
+    g.updateMatrixWorld(true);
+    const potPos = new THREE.Vector3(0, 0.2, 0).applyMatrix4(g.matrixWorld);
+    this.backColliders.push({ c: this.physics.fixedBox(0.65, 0.2, 0.4, potPos, g.quaternion), z: potPos.z });
+    this.addTubeColliders(trunkCurve, 8, 0.075, g.matrixWorld);
+    this.addTubeColliders(branchCurve, 3, 0.035, g.matrixWorld);
+  }
+
+  /** Suit une courbe (repère local du bonsaï) avec des capsules fixes, une par tronçon. */
+  private addTubeColliders(curve: THREE.Curve<THREE.Vector3>, segments: number, radius: number, m: THREE.Matrix4) {
+    const pts = curve.getSpacedPoints(segments).map((p) => p.applyMatrix4(m));
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < segments; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dir = b.clone().sub(a);
+      const len = dir.length();
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      const q = new THREE.Quaternion().setFromUnitVectors(up, dir.normalize());
+      const desc = RAPIER.ColliderDesc.capsule(len / 2, radius)
+        .setTranslation(mid.x, mid.y, mid.z)
+        .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+        .setFriction(0.6)
+        .setRestitution(0.1);
+      this.backColliders.push({ c: this.physics.world.createCollider(desc), z: mid.z });
+    }
   }
 
   private buildCat(): THREE.Group {
