@@ -268,6 +268,10 @@ export class Decor {
     const rot = { x: g.quaternion.x, y: g.quaternion.y, z: g.quaternion.z, w: g.quaternion.w };
     const potCol = RAPIER.ColliderDesc.convexHull(hull)!.setTranslation(-3.1, 0, -0.9).setRotation(rot).setFriction(0.7).setRestitution(0.1);
     this.backColliders.push({ c: this.physics.world.createCollider(potCol), z: -0.9 });
+    // Dalle de terre : une fois entrée dans l'enveloppe du pot (poussée par le tronc), la gomme
+    // n'en ressortait plus. Une simple boîte, que Rapier sait repousser, porte la surface du terreau.
+    const soil = RAPIER.ColliderDesc.cuboid(.56, .05, .33).setTranslation(-3.1, .34, -0.9).setRotation(rot).setFriction(0.7).setRestitution(0.1);
+    this.backColliders.push({ c: this.physics.world.createCollider(soil), z: -0.9 });
     this.limbColliders(g, trunk, .125, .014);
   }
   /** Chapelet de capsules qui suit la courbe d'une branche, rayon effilé comme le modèle. */

@@ -16,6 +16,11 @@ type Tool = 'pencil' | 'marker' | 'eraser' | 'move';
 type Side = 'front' | 'back';
 
 const SIZES = { s: 0.006, m: 0.012, l: 0.022 };
+/** La gomme efface un trait 4,5 fois plus large que le crayon. */
+const ERASER_SIZE = 4.5;
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const PAPERS = ['#fffaf2', '#fde8ee', '#e6f4ea', '#e5effb', '#efe8fb', '#fdf5d8'];
 
 export interface EditorOpenOptions {
@@ -53,6 +58,8 @@ export class Editor {
   private pencilMesh: THREE.Group | null = null;
   private pencilColor = '';
   private eraserMesh = buildEraser();
+  /** Cercle posé sur la carte sous le coin de la gomme : la zone exacte qui sera effacée. */
+  private eraseZone = buildEraseZone();
   private toolVisible = 0;
   private toolTarget = new THREE.Vector3();
   private toolPos = new THREE.Vector3();
@@ -74,7 +81,7 @@ export class Editor {
   private closing = false;
 
   constructor(private game: Game) {
-    this.toolRoot.add(this.eraserMesh);
+    this.toolRoot.add(this.eraserMesh, this.eraseZone);
     this.toolRoot.visible = false;
     game.stage.scene.add(this.toolRoot);
     game.updaters.push((dt) => this.update(dt));
@@ -332,7 +339,7 @@ export class Editor {
       id: uid('k'),
       tool: this.tool as StrokeEl['tool'],
       color: this.color,
-      size: SIZES[this.size] * (this.tool === 'eraser' ? 4.5 : this.tool === 'marker' ? 2.6 : 1),
+      size: SIZES[this.size] * (this.tool === 'eraser' ? ERASER_SIZE : this.tool === 'marker' ? 2.6 : 1),
       pts: [c.x, c.y, pr],
     };
     this.lastHit = { x: c.x, y: c.y, t: performance.now() };
@@ -812,6 +819,7 @@ export class Editor {
     if (!this.toolRoot.visible) return;
     const isEraser = this.tool === 'eraser';
     this.eraserMesh.visible = isEraser;
+    this.eraseZone.visible = isEraser;
     const pencil = this.ensurePencil(this.tool === 'marker' ? '#f6e27a' : this.color);
     pencil.visible = !isEraser;
     pencil.scale.set(this.tool === 'marker' ? 1.7 : 0.9, 0.9, this.tool === 'marker' ? 1.7 : 0.9);
@@ -829,20 +837,37 @@ export class Editor {
     this.wobble = Math.max(0, this.wobble - dt * 4);
 
     const lift = this.pressing ? 0 : 0.06;
-    const hoverOffset = back.clone().multiplyScalar(lift + (isEraser ? (ERASER.h / 2) * 0.6 : 0));
+    const hoverOffset = back.clone().multiplyScalar(lift);
     const target = this.toolTarget.clone().add(hoverOffset);
     if (this.toolVisible < 0.1) this.toolPos.copy(target);
     this.toolPos.lerp(target, Math.min(1, dt * 30));
 
     if (isEraser) {
+      // Tenue en biais, comme à la main : seul le coin bas-gauche frotte la carte,
+      // le corps part vers le haut à droite et se soulève, la zone gommée reste visible.
       const em = this.eraserMesh;
-      em.position.copy(this.toolPos);
-      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, back, up.clone().negate()));
-      const rub = new THREE.Quaternion().setFromAxisAngle(back, this.lean.x * 0.9 + Math.sin(performance.now() / 60) * 0.05 * (this.pressing ? 1 : 0));
-      const tilt = new THREE.Quaternion().setFromAxisAngle(right, -0.25 + this.lean.y * 0.4);
-      em.quaternion.copy(rub).multiply(tilt).multiply(q);
       const squash = this.pressing ? 0.86 : 1;
       em.scale.set(0.6 / Math.sqrt(squash), 0.6 * squash, 0.6 / Math.sqrt(squash));
+      const flat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, back, up.clone().negate()));
+      const turn = 0.62 + this.lean.x * 0.5 + Math.sin(performance.now() / 60) * 0.06 * (this.pressing ? 1 : 0);
+      const raise = (this.pressing ? 0.3 : 0.42) + this.lean.y * 0.25;
+      em.quaternion
+        .copy(flat)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Y, turn))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_Z, raise))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_X, 0.3));
+      // Le coin (un peu rentré, la gomme est arrondie) touche le bord haut-droit du cercle :
+      // la zone effacée, centrée sous le pointeur, reste entièrement visible.
+      const radius = ((SIZES[this.size] * ERASER_SIZE) / 2) * CARD.W;
+      const corner = new THREE.Vector3(-ERASER.w / 2 + 0.012, -ERASER.h / 2 + 0.006, ERASER.d / 2 - 0.012).multiply(em.scale).applyQuaternion(em.quaternion);
+      const reach = right.clone().multiplyScalar(Math.cos(turn)).addScaledVector(up, Math.sin(turn)).multiplyScalar(radius * 0.75);
+      em.position.copy(this.toolPos).add(reach).sub(corner);
+      // le cercle suit le pointeur sans retard : c'est là que la gomme efface
+      const zone = this.eraseZone;
+      zone.quaternion.copy(this.card.inner.getWorldQuaternion(new THREE.Quaternion()));
+      zone.position.copy(this.toolTarget).addScaledVector(back, 0.002);
+      zone.scale.setScalar(radius);
+      (zone.userData.setLevel as (k: number) => void)(this.toolVisible * (this.pressing ? 1 : 0.75));
       this.toolRoot.position.set(0, 0, 0);
     } else {
       // crayon tenu par une main imaginaire en bas à droite
@@ -859,6 +884,24 @@ export class Editor {
     }
     void TEX_HIGH;
   }
+}
+
+/** Disque de rayon 1 (voile léger + liseré), mis à l'échelle de la gomme. */
+function buildEraseZone(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = (color: string) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), mat('#f3c4d1'));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), mat('#b4788c'));
+  // liseré clair à l'intérieur : le cercle se lit aussi sur l'encre foncée
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.9, 48), mat('#ffffff'));
+  g.add(fill, halo, rim);
+  g.renderOrder = 2;
+  g.userData.setLevel = (k: number) => {
+    (fill.material as THREE.MeshBasicMaterial).opacity = 0.35 * k;
+    (halo.material as THREE.MeshBasicMaterial).opacity = 0.8 * k;
+    (rim.material as THREE.MeshBasicMaterial).opacity = 0.9 * k;
+  };
+  return g;
 }
 
 function autoGrow(ta: HTMLTextAreaElement) {
