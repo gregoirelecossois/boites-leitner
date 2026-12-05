@@ -35,6 +35,9 @@ export function makeContent(front: Face, back: Face, author: User): CardContent 
   return { id: uid('c'), front, back, authorId: author.id, authorRole: author.role, createdAt: now, updatedAt: now };
 }
 
+/** Espace enseignant en ligne : le Repo ne garde rien (tout passe par l'API). */
+const SANS_ENREGISTREMENT: StorageAdapter = { loadAll: async () => [], put: async () => {}, del: async () => {}, clear: async () => {} };
+
 const AVATAR_COLORS = ['#f6b3c2', '#f8cba3', '#f3e19b', '#b8dfbf', '#b5d3ef', '#d6c3ef', '#f2c6de'];
 
 export class Repo {
@@ -85,15 +88,27 @@ export class Repo {
     d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[]; fresh: CardState[] },
   ) {
     this.mode = 'online';
-    this.storage = storage;
+    this.brancherEnvoi(storage);
     this.users.set(d.user.id, d.user);
     this.classes.set(d.classe.id, d.classe);
     for (const c of d.contents) this.contents.set(c.id, c);
     for (const s of d.states) this.states.set(s.id, s);
     this.fresh = d.fresh;
+  }
+
+  /** La file d'envoi en cours (boîte en ligne ouverte), vidée quand on quitte la page. */
+  private envoi: (StorageAdapter & { auDepart(): void }) | null = null;
+  private ecouteDepart = false;
+  private brancherEnvoi(storage: StorageAdapter & { auDepart(): void }) {
+    this.storage = storage;
+    this.envoi = storage;
+    if (this.ecouteDepart) return;
+    this.ecouteDepart = true;
     const partir = () => {
+      const e = this.envoi;
+      if (!e) return;
       clearTimeout(this.flushTimer);
-      void this.flush().then(() => storage.auDepart());
+      void this.flush().then(() => e.auDepart());
     };
     window.addEventListener('pagehide', partir);
     document.addEventListener('visibilitychange', () => {
@@ -103,11 +118,32 @@ export class Repo {
 
   /**
    * Espace enseignant en ligne : tout passe par l'API (onlineProf.ts), le Repo ne sert
-   * qu'à montrer la boîte d'un élève en lecture seule (voir `montrer`). Rien n'y est écrit.
+   * qu'à montrer la boîte d'un élève en lecture seule (voir `montrer`), ou à porter la
+   * boîte personnelle de l'enseignant le temps qu'il révise (`ouvrirBoitePerso`).
    */
   loadProf() {
     this.mode = 'online';
-    this.storage = { loadAll: async () => [], put: async () => {}, del: async () => {}, clear: async () => {} };
+    this.storage = SANS_ENREGISTREMENT;
+  }
+
+  /** L'enseignant en ligne ouvre SA boîte : écrite sur le serveur comme celle d'un élève. */
+  ouvrirBoitePerso(
+    storage: StorageAdapter & { auDepart(): void },
+    d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[]; fresh: CardState[] },
+  ) {
+    for (const m of [this.users, this.classes, this.contents, this.states, this.reviews, this.assignments]) m.clear();
+    this.pending.clear();
+    this.loadOnline(storage, d);
+  }
+
+  /** Il revient à son espace : ce qui attendait part au serveur, puis plus rien n'est écrit. */
+  async fermerBoitePerso() {
+    clearTimeout(this.flushTimer);
+    await this.flush();
+    this.envoi?.auDepart();
+    this.envoi = null;
+    this.storage = SANS_ENREGISTREMENT;
+    for (const m of [this.users, this.classes, this.contents, this.states, this.reviews, this.assignments]) m.clear();
   }
 
   /** Remplace ce que contient le Repo par une boîte à montrer (lecture seule, rien n'est enregistré). */

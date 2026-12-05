@@ -42,7 +42,12 @@ export class TeacherOnlineUi {
     private game: Game,
     private editor: Editor,
     private espace: EspaceProf,
-    private actions: { onExit: () => void; viewStudent: (eleveId: number) => Promise<void> },
+    private actions: {
+      onExit: () => void;
+      viewStudent: (eleveId: number) => Promise<void>;
+      /** sa propre boîte, pour réviser comme un élève */
+      maBoite: (bouton: HTMLButtonElement) => Promise<void>;
+    },
     /** classe à montrer d'abord (lien « Boîtes de Leitner » du tableau de bord de l'atelier) */
     classeDemandee?: number,
   ) {
@@ -75,6 +80,7 @@ export class TeacherOnlineUi {
             <button class="btn primary" data-a="create">✎ Créer une carte</button>
             <button class="btn" data-a="import">⇪ Importer des cartes</button>
             <button class="btn ghost" data-a="bank">🗂 Cartes de l’établissement <span class="muted">(${e.cartes.size})</span></button>
+            <button class="btn ghost" data-a="mabox" title="Votre boîte à vous, pour réviser comme un élève">🎒 Ma boîte</button>
             <button class="icon-btn" data-a="settings" title="Réglages">⚙️</button>
             <button class="icon-btn" data-a="exit" title="Quitter">🚪</button>
           </div>
@@ -220,6 +226,7 @@ export class TeacherOnlineUi {
     else if (a === 'bank') this.banque();
     else if (a === 'settings') openSettings();
     else if (a === 'exit') this.actions.onExit();
+    else if (a === 'mabox') await this.actions.maBoite(b);
     else if (b.dataset.view) {
       b.disabled = true;
       try {

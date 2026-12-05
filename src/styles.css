@@ -194,6 +194,9 @@ kbd {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+.role-grid.trois {
+  grid-template-columns: repeat(3, 1fr);
+}
 .role {
   border: none;
   border-radius: 24px;
@@ -1098,7 +1101,8 @@ body.editing .dash {
     border-radius: 16px;
     text-align: left;
   }
-  .role-grid {
+  .role-grid,
+  .role-grid.trois {
     grid-template-columns: 1fr;
   }
   .who small {
@@ -1481,4 +1485,7 @@ body.dys .ed-bottom textarea {
 .tiroir .dys-bascule:focus-visible {
   outline: 3px solid var(--pink-deep);
   outline-offset: 2px;
+}
+.start-card:has(.role-grid.trois) {
+  max-width: 700px;
 }
