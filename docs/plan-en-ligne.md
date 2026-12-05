@@ -106,7 +106,7 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    Mesuré : photo réelle 30 → 7 Ko, photo très bruitée 330 → 108 Ko, carte 347 → 6 Ko hors image.
    Pas de conversion des cartes existantes : ce n'étaient que des exemples.
 2. ✅ **API atelier** (fait le 4 déc. 2026, branche `feat/leitner-api` du dépôt de l'atelier, non
-   déployée) — 7 tables `leitner_*` à la fin de `api/schema.sql`, 15 routes dans `api/leitner.js`,
+   déployée) — 9 tables `leitner_*` à la fin de `api/schema.sql`, 15 routes dans `api/leitner.js`,
    branchées dans `server.js` (réponse binaire pour les images, paramètre `:empreinte`), purge
    nocturne, `leitner.js` ajouté à `FICHIERS_SUIVIS` et aux deux lignes `curl` du README (§ 2.9
    nouveau), réglages dans `.env.example`. Commentaire « 100 Mo » corrigé ; `MC_TABLE_MAX_MO`
