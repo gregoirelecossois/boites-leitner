@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "sync:atelier": "node -e \"const f=['store.js','compte.js','config.js'],s=process.env.ATELIER||'../Atelier-informatique/scripts';for(const n of f){require('fs').copyFileSync(s+'/'+n,'public/atelier/'+n);console.log('repris : '+n)}\""
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

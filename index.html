@@ -6,6 +6,21 @@
     <meta name="theme-color" content="#fbe4e8" />
     <title>Ma boîte à savoirs</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>" />
+    <!--
+      Comptes élèves, partagés avec l'Atelier informatique (voir public/atelier/PROVENANCE.txt).
+      Chargés AVANT l'application : elle lit window.Store au démarrage.
+    -->
+    <script src="./atelier/config.js"></script>
+    <script>
+      // Essais en local uniquement : pointer vers une API de test, par ex.
+      // localStorage.leitner_api_dev = 'http://127.0.0.1:8399'
+      try {
+        if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.leitner_api_dev)
+          window.ATELIER_CONFIG.api = localStorage.leitner_api_dev;
+      } catch (e) {}
+    </script>
+    <script src="./atelier/store.js"></script>
+    <script src="./atelier/compte.js"></script>
   </head>
   <body>
     <canvas id="scene"></canvas>

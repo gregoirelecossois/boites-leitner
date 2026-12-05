@@ -1,4 +1,9 @@
-// Chargement / réduction d'images en dataURL (JPEG compact).
+// Chargement / réduction des images des cartes.
+import { putImage } from './imageStore';
+
+/** Grand côté maximal d'une image de carte : la texture d'une carte fait 1024 px de large,
+ *  et une image n'en occupe au plus que ~80 %. */
+export const IMAGE_MAX = 800;
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -10,7 +15,16 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export async function downscaleToDataUrl(src: string, max = 900): Promise<{ url: string; w: number; h: number }> {
+function canvasToBlob(c: HTMLCanvasElement, type: string, q: number): Promise<Blob | null> {
+  return new Promise((resolve) => c.toBlob(resolve, type, q));
+}
+
+/**
+ * Réduit une image (fichier, collage, adresse web, dataURL…) à IMAGE_MAX px, l'encode
+ * en WebP (repli JPEG si le navigateur ne sait pas l'écrire), la range à part et
+ * renvoie sa référence `img:…` — ~40–70 Ko au lieu de ~250 Ko en dataURL JPEG.
+ */
+export async function prepareImage(src: string, max = IMAGE_MAX): Promise<{ ref: string; w: number; h: number; bytes: number }> {
   const img = await loadImage(src);
   const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * k));
@@ -22,7 +36,11 @@ export async function downscaleToDataUrl(src: string, max = 900): Promise<{ url:
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  return { url: c.toDataURL('image/jpeg', 0.85), w, h };
+  let blob = await canvasToBlob(c, 'image/webp', 0.8);
+  // Safari ancien : toBlob('image/webp') rend du PNG, bien plus lourd
+  if (!blob || blob.type !== 'image/webp') blob = await canvasToBlob(c, 'image/jpeg', 0.8);
+  if (!blob) throw new Error('image illisible');
+  return { ref: await putImage(blob), w, h, bytes: blob.size };
 }
 
 export function fileToDataUrl(file: Blob): Promise<string> {

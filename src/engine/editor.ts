@@ -3,7 +3,7 @@
 // avec un peu d'inertie (ils s'inclinent, la gomme s'écrase et perd des miettes).
 import * as THREE from 'three';
 import { CARD, PENCIL_COLORS } from '../config';
-import { downscaleToDataUrl, fileToDataUrl, pickFile } from '../data/images';
+import { fileToDataUrl, pickFile, prepareImage } from '../data/images';
 import { ASPECT, textFace } from '../data/repo';
 import { mainText, uid, type CardContent, type Face, type FaceEl, type ImageEl, type StrokeEl, type TextEl } from '../data/types';
 import { sfx } from './audio';
@@ -34,6 +34,8 @@ export class Editor {
   card!: CardObject;
   content!: CardContent;
   private original: { front: Face; back: Face } | null = null;
+  /** carte sortie de la pioche pour l'occasion (nouvelle, ou carte du serveur sans place dans une boîte) */
+  private horsBoite = false;
   private isNew = true;
   side: Side = 'front';
   tool: Tool = 'pencil';
@@ -89,6 +91,7 @@ export class Editor {
     this.active = true;
     this.closing = false;
     this.isNew = !opts.content;
+    this.horsBoite = !opts.card;
     this.content = opts.content ?? opts.newContent();
     this.original = opts.content ? { front: structuredCloneFace(opts.content.front), back: structuredCloneFace(opts.content.back) } : null;
     this.side = 'front';
@@ -160,7 +163,7 @@ export class Editor {
         this.content.back = this.original.back;
         c.redraw();
       }
-      if (this.isNew) {
+      if (this.horsBoite) {
         // la carte retourne sur la pioche
         c.tweenTo(this.game.props.pileTopWorld.add(new THREE.Vector3(0, 0.02, 0)), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.12)), 0.5, 0.2, () => {
           c.dispose(this.game.physics);
@@ -520,7 +523,7 @@ export class Editor {
 
   private async addImage(src: string) {
     try {
-      const img = await downscaleToDataUrl(src, 1000);
+      const img = await prepareImage(src);
       this.snapshot();
       const face = this.faceOf();
       const t = mainText(face);
@@ -528,7 +531,7 @@ export class Editor {
       const maxW = 0.78;
       const maxH = ASPECT * (hasText ? 0.56 : 0.8);
       const k = Math.min(maxW / img.w, maxH / img.h);
-      const el: ImageEl = { kind: 'image', id: uid('i'), src: img.url, x: 0.5, y: hasText ? ASPECT * 0.37 : ASPECT / 2, w: img.w * k, h: img.h * k };
+      const el: ImageEl = { kind: 'image', id: uid('i'), src: img.ref, x: 0.5, y: hasText ? ASPECT * 0.37 : ASPECT / 2, w: img.w * k, h: img.h * k };
       // l'image passe sous les traits déjà dessinés
       face.els.unshift(el);
       if (t && hasText && Math.abs(t.y - ASPECT / 2) < 0.01) t.y = ASPECT * 0.84;

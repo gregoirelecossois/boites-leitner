@@ -1,6 +1,9 @@
 // Dépôt de données en mémoire, persisté via un StorageAdapter.
 import { CARD } from '../config';
+import { compactContent } from './compact';
 import { createStorage, type StorageAdapter } from './db';
+import { fileToDataUrl } from './images';
+import { clearImages, deleteImage, getImageBlob, isImageRef, listImageRefs, putImageAs, recentImageRefs } from './imageStore';
 import { DAY, dueAtFor, startOfDay } from './leitner';
 import {
   uid,
@@ -44,6 +47,10 @@ export class Repo {
   private storage!: StorageAdapter;
   private pending = new Map<string, unknown | null>();
   private flushTimer = 0;
+  /** 'online' : la boîte d'un compte de l'atelier, écrite sur le serveur (voir online.ts) */
+  mode: 'local' | 'online' = 'local';
+  /** en ligne : cartes que le serveur vient de livrer, elles tomberont du ciel à l'ouverture */
+  private fresh: CardState[] = [];
 
   private map(kind: Kind): Map<string, any> {
     switch (kind) {
@@ -66,9 +73,71 @@ export class Repo {
     }
     if (this.users.size === 0) this.seed();
     window.addEventListener('pagehide', () => this.flush());
+    void this.cleanupImages();
+  }
+
+  /**
+   * Ouvre la boîte en ligne d'un élève : le Repo ne contient qu'elle, et ses écritures
+   * partent vers `storage` (la file d'envoi au serveur) au lieu d'IndexedDB.
+   */
+  loadOnline(
+    storage: StorageAdapter & { auDepart(): void },
+    d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[]; fresh: CardState[] },
+  ) {
+    this.mode = 'online';
+    this.storage = storage;
+    this.users.set(d.user.id, d.user);
+    this.classes.set(d.classe.id, d.classe);
+    for (const c of d.contents) this.contents.set(c.id, c);
+    for (const s of d.states) this.states.set(s.id, s);
+    this.fresh = d.fresh;
+    const partir = () => {
+      clearTimeout(this.flushTimer);
+      void this.flush().then(() => storage.auDepart());
+    };
+    window.addEventListener('pagehide', partir);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') partir();
+    });
+  }
+
+  /**
+   * Espace enseignant en ligne : tout passe par l'API (onlineProf.ts), le Repo ne sert
+   * qu'à montrer la boîte d'un élève en lecture seule (voir `montrer`). Rien n'y est écrit.
+   */
+  loadProf() {
+    this.mode = 'online';
+    this.storage = { loadAll: async () => [], put: async () => {}, del: async () => {}, clear: async () => {} };
+  }
+
+  /** Remplace ce que contient le Repo par une boîte à montrer (lecture seule, rien n'est enregistré). */
+  montrer(d: { user: User; classe: ClassRoom; contents: CardContent[]; states: CardState[] }) {
+    for (const m of [this.users, this.classes, this.contents, this.states, this.reviews, this.assignments]) m.clear();
+    this.users.set(d.user.id, d.user);
+    this.classes.set(d.classe.id, d.classe);
+    for (const c of d.contents) this.contents.set(c.id, c);
+    for (const s of d.states) this.states.set(s.id, s);
+  }
+
+  /** Supprime les images que plus aucune carte n'utilise (carte effacée, image remplacée). */
+  private async cleanupImages() {
+    const used = this.imageRefs();
+    // une image ajoutée pendant cette visite peut attendre dans l'éditeur, pas encore enregistrée
+    const recent = recentImageRefs();
+    for (const ref of await listImageRefs()) if (!used.has(ref) && !recent.has(ref)) await deleteImage(ref);
+  }
+
+  /** Toutes les images référencées par au moins une carte. */
+  imageRefs(): Set<string> {
+    const refs = new Set<string>();
+    for (const c of this.contents.values())
+      for (const face of [c.front, c.back])
+        for (const el of face.els) if (el.kind === 'image' && isImageRef(el.src)) refs.add(el.src);
+    return refs;
   }
 
   put<T extends { id: string }>(kind: Kind, obj: T) {
+    if (kind === 'content') compactContent(obj as unknown as CardContent);
     this.map(kind).set(obj.id, obj);
     this.pending.set(`${kind}:${obj.id}`, obj);
     this.schedule();
@@ -154,6 +223,12 @@ export class Repo {
 
   /** Crée les cartes des devoirs du prof qui ne sont pas encore dans la boîte de l'élève. */
   syncAssignments(student: User): CardState[] {
+    if (this.mode === 'online') {
+      // c'est le serveur qui livre les paquets : il a dit lesquels sont nouveaux
+      const f = this.fresh.filter((s) => s.ownerId === student.id && this.states.has(s.id));
+      this.fresh = [];
+      return f;
+    }
     const created: CardState[] = [];
     const have = new Set<string>(student.removed ?? []);
     for (const s of this.statesOf(student.id)) {
@@ -185,17 +260,24 @@ export class Repo {
     this.put('review', r);
   }
 
-  exportJson(): string {
+  async exportJson(): Promise<string> {
+    // les images vivent à part : la sauvegarde les embarque, une fois chacune
+    const images: Record<string, string> = {};
+    for (const ref of this.imageRefs()) {
+      const b = await getImageBlob(ref);
+      if (b) images[ref] = await fileToDataUrl(b);
+    }
     return JSON.stringify(
       {
         format: 'leitner-cosy-backup',
-        version: 1,
+        version: 2,
         users: [...this.users.values()],
         classes: [...this.classes.values()],
         contents: [...this.contents.values()],
         states: [...this.states.values()],
         reviews: [...this.reviews.values()],
         assignments: [...this.assignments.values()],
+        images,
       },
       null,
       1,
@@ -205,6 +287,9 @@ export class Repo {
   async importBackup(json: string) {
     const d = JSON.parse(json);
     if (d.format !== 'leitner-cosy-backup') throw new Error('Ce fichier n’est pas une sauvegarde de la boîte.');
+    for (const [ref, url] of Object.entries((d.images ?? {}) as Record<string, string>)) {
+      if (isImageRef(ref)) await putImageAs(ref, await (await fetch(url)).blob());
+    }
     const pairs: Array<[Kind, any[]]> = [
       ['user', d.users], ['class', d.classes], ['content', d.contents],
       ['state', d.states], ['review', d.reviews], ['assign', d.assignments],
@@ -216,6 +301,7 @@ export class Repo {
   async resetAll() {
     for (const k of ['user', 'class', 'content', 'state', 'review', 'assign'] as Kind[]) this.map(k).clear();
     await this.storage.clear();
+    await clearImages();
     this.seed();
     await this.flush();
   }

@@ -381,75 +381,12 @@ export class TeacherUi {
 
   // ---------- Import ----------
   private openImport() {
-    const m = modal(`<h2>⇪ Importer des cartes</h2>
-      <div class="import-format">
-        <b>Le plus simple :</b> un tableau à 2 colonnes <code>recto</code> | <code>verso</code>.<br>
-        • Copie les deux colonnes depuis <b>Excel, LibreOffice ou Google Sheets</b> et colle-les ci-dessous ;<br>
-        • ou dépose un fichier <b>.csv</b> (séparateur <code>;</code> ou <code>,</code>), un export <b>Quizlet / Anki</b> (texte tabulé), ou un <b>.json</b>.<br>
-        Colonnes facultatives : <code>image_recto</code>, <code>image_verso</code> (adresse web d’une image), <code>tags</code>.
-        <button class="link" data-tpl>Télécharger un modèle CSV</button>
-      </div>
-      <div class="dropzone" data-drop style="margin-top:12px">📄 Dépose ton fichier ici ou <button class="link" data-pick>choisis-le</button></div>
-      <label class="field">…ou colle ton tableau :
-        <textarea rows="6" data-text placeholder="7 × 8 = ?&#9;56&#10;Capitale de l’Italie ?&#9;Rome"></textarea></label>
-      <div data-preview class="muted"></div>
-      <div class="actions"><button class="btn ghost" data-close>Annuler</button><button class="btn primary" data-ok disabled>Continuer</button></div>`);
-    const ta = m.box.querySelector<HTMLTextAreaElement>('[data-text]')!;
-    const prev = m.box.querySelector<HTMLElement>('[data-preview]')!;
-    const ok = m.box.querySelector<HTMLButtonElement>('[data-ok]')!;
-    let rows: ReturnType<typeof parseImport> = [];
-    const update = () => {
-      try {
-        rows = parseImport(ta.value);
-      } catch {
-        rows = [];
-      }
-      ok.disabled = !rows.length;
-      prev.innerHTML = rows.length ? `<b>${rows.length} carte(s) détectée(s)</b><div class="thumbs" style="margin-top:8px" data-th></div>` : ta.value.trim() ? 'Aucune carte reconnue.' : '';
-      const th = prev.querySelector('[data-th]');
-      if (th)
-        rows.slice(0, 6).forEach((r) => {
-          const t = el('div', 'thumb');
-          t.appendChild(faceThumb({ bg: '#fffaf2', els: [{ kind: 'text', id: 'p', text: r.front, x: 0.5, y: 0.32, size: 0, color: '#4a3a4f' }] }, 'front', 120));
-          t.appendChild(el('span', '', esc(r.back.slice(0, 24))));
-          th.appendChild(t);
-        });
-    };
-    ta.oninput = update;
-    const readFile = async (f: File) => {
-      ta.value = await f.text();
-      update();
-    };
-    const dz = m.box.querySelector<HTMLElement>('[data-drop]')!;
-    dz.ondragover = (e) => {
-      e.preventDefault();
-      dz.classList.add('over');
-    };
-    dz.ondragleave = () => dz.classList.remove('over');
-    dz.ondrop = (e) => {
-      e.preventDefault();
-      dz.classList.remove('over');
-      const f = e.dataTransfer?.files[0];
-      if (f) readFile(f);
-    };
-    m.box.querySelector('[data-pick]')!.addEventListener('click', () => {
-      const i = document.createElement('input');
-      i.type = 'file';
-      i.accept = '.csv,.tsv,.txt,.json,text/*';
-      i.onchange = () => i.files?.[0] && readFile(i.files[0]);
-      i.click();
-    });
-    m.box.querySelector('[data-tpl]')!.addEventListener('click', () => download('modele-cartes.csv', '﻿' + IMPORT_TEMPLATE_CSV, 'text/csv'));
-    ok.addEventListener('click', async () => {
-      ok.disabled = true;
-      ok.textContent = 'Préparation…';
-      const faces = await rowsToFaces(rows);
+    importDialog((faces) => {
       const contents = faces.map((f) => {
         const c = makeContent(f.front, f.back, this.teacher);
         c.tags = f.tags;
         return c;
       });
-      m.close();
       this.chooseTargetFor(contents, () => this.render(), () => {});
     });
   }
@@ -463,7 +400,7 @@ export class TeacherUi {
         <button class="btn ghost" data-reset>↺ Revenir aux données de démo</button>
       </div>
       <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`);
-    m.box.querySelector('[data-exp]')!.addEventListener('click', () => download(`boite-leitner-${new Date().toISOString().slice(0, 10)}.json`, repo.exportJson()));
+    m.box.querySelector('[data-exp]')!.addEventListener('click', async () => download(`boite-leitner-${new Date().toISOString().slice(0, 10)}.json`, await repo.exportJson()));
     m.box.querySelector('[data-imp]')!.addEventListener('click', () => {
       const i = document.createElement('input');
       i.type = 'file';
@@ -499,4 +436,76 @@ export class TeacherUi {
       toast('✓ Règle enregistrée');
     });
   }
+}
+
+export type ImportedFaces = Awaited<ReturnType<typeof rowsToFaces>>;
+
+/** Fenêtre d'import (tableau collé, CSV, Quizlet/Anki, JSON) ; `onReady` reçoit les faces prêtes. */
+export function importDialog(onReady: (faces: ImportedFaces) => void) {
+  const m = modal(`<h2>⇪ Importer des cartes</h2>
+    <div class="import-format">
+      <b>Le plus simple :</b> un tableau à 2 colonnes <code>recto</code> | <code>verso</code>.<br>
+      • Copie les deux colonnes depuis <b>Excel, LibreOffice ou Google Sheets</b> et colle-les ci-dessous ;<br>
+      • ou dépose un fichier <b>.csv</b> (séparateur <code>;</code> ou <code>,</code>), un export <b>Quizlet / Anki</b> (texte tabulé), ou un <b>.json</b>.<br>
+      Colonnes facultatives : <code>image_recto</code>, <code>image_verso</code> (adresse web d’une image), <code>tags</code>.
+      <button class="link" data-tpl>Télécharger un modèle CSV</button>
+    </div>
+    <div class="dropzone" data-drop style="margin-top:12px">📄 Dépose ton fichier ici ou <button class="link" data-pick>choisis-le</button></div>
+    <label class="field">…ou colle ton tableau :
+      <textarea rows="6" data-text placeholder="7 × 8 = ?&#9;56&#10;Capitale de l’Italie ?&#9;Rome"></textarea></label>
+    <div data-preview class="muted"></div>
+    <div class="actions"><button class="btn ghost" data-close>Annuler</button><button class="btn primary" data-ok disabled>Continuer</button></div>`);
+  const ta = m.box.querySelector<HTMLTextAreaElement>('[data-text]')!;
+  const prev = m.box.querySelector<HTMLElement>('[data-preview]')!;
+  const ok = m.box.querySelector<HTMLButtonElement>('[data-ok]')!;
+  let rows: ReturnType<typeof parseImport> = [];
+  const update = () => {
+    try {
+      rows = parseImport(ta.value);
+    } catch {
+      rows = [];
+    }
+    ok.disabled = !rows.length;
+    prev.innerHTML = rows.length ? `<b>${rows.length} carte(s) détectée(s)</b><div class="thumbs" style="margin-top:8px" data-th></div>` : ta.value.trim() ? 'Aucune carte reconnue.' : '';
+    const th = prev.querySelector('[data-th]');
+    if (th)
+      rows.slice(0, 6).forEach((r) => {
+        const t = el('div', 'thumb');
+        t.appendChild(faceThumb({ bg: '#fffaf2', els: [{ kind: 'text', id: 'p', text: r.front, x: 0.5, y: 0.32, size: 0, color: '#4a3a4f' }] }, 'front', 120));
+        t.appendChild(el('span', '', esc(r.back.slice(0, 24))));
+        th.appendChild(t);
+      });
+  };
+  ta.oninput = update;
+  const readFile = async (f: File) => {
+    ta.value = await f.text();
+    update();
+  };
+  const dz = m.box.querySelector<HTMLElement>('[data-drop]')!;
+  dz.ondragover = (e) => {
+    e.preventDefault();
+    dz.classList.add('over');
+  };
+  dz.ondragleave = () => dz.classList.remove('over');
+  dz.ondrop = (e) => {
+    e.preventDefault();
+    dz.classList.remove('over');
+    const f = e.dataTransfer?.files[0];
+    if (f) readFile(f);
+  };
+  m.box.querySelector('[data-pick]')!.addEventListener('click', () => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.accept = '.csv,.tsv,.txt,.json,text/*';
+    i.onchange = () => i.files?.[0] && readFile(i.files[0]);
+    i.click();
+  });
+  m.box.querySelector('[data-tpl]')!.addEventListener('click', () => download('modele-cartes.csv', '﻿' + IMPORT_TEMPLATE_CSV, 'text/csv'));
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    ok.textContent = 'Préparation…';
+    const faces = await rowsToFaces(rows);
+    m.close();
+    onReady(faces);
+  });
 }

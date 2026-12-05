@@ -1,0 +1,16 @@
+Ces trois fichiers sont des COPIES, prises telles quelles dans le dépôt
+
+    gregoirelecossois/atelier-informatique  ->  scripts/
+
+    config.js   adresse du serveur de comptes (le seul à personnaliser)
+    store.js    session de l'élève (et progression des ateliers, sans usage ici)
+    compte.js   fenêtres de connexion, de compte et de premier mot de passe
+
+Ne les modifie PAS ici : la correction serait perdue à la prochaine reprise, et
+les applications divergeraient en silence. Corrige dans l'atelier, puis :
+
+    npm run sync:atelier
+
+« Ma boîte à savoirs » n'écrit aucune clé de progression dans le Store : ses
+données passent par ses propres routes /api/leitner/* (src/data/online.ts),
+avec le jeton que store.js expose (Store.jeton()).

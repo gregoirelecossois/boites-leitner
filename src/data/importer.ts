@@ -8,7 +8,7 @@
 // Colonnes optionnelles : image_recto, image_verso (URL), tags.
 
 import { ASPECT, textFace } from './repo';
-import { downscaleToDataUrl } from './images';
+import { prepareImage } from './images';
 import type { Face, ImageEl } from './types';
 import { uid } from './types';
 
@@ -117,11 +117,11 @@ async function faceWithImage(text: string, url: string | undefined, bg: string):
   const face = textFace(text, bg);
   if (!url) return face;
   try {
-    const img = await downscaleToDataUrl(url, 800);
+    const img = await prepareImage(url);
     const maxW = 0.8;
     const maxH = ASPECT * (text ? 0.55 : 0.8);
     const k = Math.min(maxW / img.w, maxH / img.h);
-    const el: ImageEl = { kind: 'image', id: uid('i'), src: img.url, x: 0.5, y: text ? ASPECT * 0.38 : ASPECT / 2, w: img.w * k, h: img.h * k };
+    const el: ImageEl = { kind: 'image', id: uid('i'), src: img.ref, x: 0.5, y: text ? ASPECT * 0.38 : ASPECT / 2, w: img.w * k, h: img.h * k };
     face.els.unshift(el);
     const t = face.els.find((e) => e.kind === 'text');
     if (t && t.kind === 'text') t.y = ASPECT * 0.82;
