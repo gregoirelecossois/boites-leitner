@@ -78,8 +78,9 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
     card.innerHTML = `
       <h1><span>🌸</span> Bonjour ${esc(espace.compte.prenom)}</h1>
       <p class="sub">Vos classes de l’atelier vous attendent.</p>
-      <div class="role-grid">
+      <div class="role-grid trois">
         <button class="role" data-r="prof"><span class="emo">🍵</span>Mon espace enseignant<small>Suivi, cartes, envois</small></button>
+        <button class="role" data-r="mabox"><span class="emo">🎒</span>Ma boîte perso<small>Pour réviser de mon côté</small></button>
         <button class="role" data-r="logout"><span class="emo">👋</span>Se déconnecter<small>Pour changer de compte</small></button>
       </div>
       <button class="link" data-r="local">Utiliser sans compte, sur ce poste (mode libre)</button>`;
@@ -144,6 +145,7 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
     const r = b.dataset.r;
     if (r === 'box') openOnline();
     else if (r === 'prof') openTeacherOnline();
+    else if (r === 'mabox') void openBoitePerso(b);
     else if (r === 'logout') {
       b.disabled = true;
       void deconnecter().finally(() => changerDeMode(false));
@@ -172,16 +174,53 @@ function startScreen(step: 'role' | 'class' | 'teacher' = 'role', classId?: stri
   game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
 }
 
-function openStudent(u: User, readOnly = false, retirer?: (c: CardObject) => Promise<void>) {
+function openStudent(u: User, readOnly = false, retirer?: (c: CardObject) => Promise<void>, perso = false) {
   clearUi();
   game.loadOwner(u, { readOnly });
   const ui = new StudentUi(game, editor, u, {
     readOnly,
     retirer,
-    onExit: () => (readOnly && teacherUi ? backToTeacher() : startScreen('role')),
+    // la boîte perso de l'enseignant (mode local) ramène à son tableau de bord
+    exitTitle: perso ? 'Retour à mon tableau de bord' : undefined,
+    onExit: () => ((readOnly || perso) && teacherUi ? backToTeacher() : startScreen('role')),
   });
   ui.mount();
   current = ui;
+}
+
+/**
+ * L'enseignant connecté ouvre SA boîte, pour réviser comme un élève : elle vit sur le
+ * serveur comme celle d'un élève (ses cartes n'entrent pas dans la banque de l'établissement).
+ */
+async function openBoitePerso(bouton?: HTMLButtonElement | null) {
+  const e = espace!;
+  if (bouton) bouton.disabled = true;
+  let b: BoiteEnLigne;
+  try {
+    b = await ouvrirBoite();
+  } catch (err) {
+    if (bouton) bouton.disabled = false;
+    toast('⚠️ Boîte impossible à ouvrir : ' + String((err as Error)?.message ?? err));
+    return;
+  }
+  b.stockage.surErreur = (m) => toast('⚠️ ' + m);
+  repo.ouvrirBoitePerso(b.stockage, b);
+  if (!teacherUi) {
+    // venu de l'écran d'accueil : le tableau de bord attend derrière, pour le retour
+    teacherUi = new TeacherOnlineUi(game, editor, e, teacherOnlineActions(e), classeDemandee());
+  }
+  clearUi();
+  game.loadOwner(b.user);
+  const ui = new StudentUi(game, editor, b.user, {
+    exitTitle: 'Retour à mon espace enseignant',
+    badge: badgeEnvoi(b),
+    onExit: () => {
+      void repo.fermerBoitePerso().then(() => backToTeacher());
+    },
+  });
+  ui.mount();
+  current = ui;
+  if (b.horsLigne) toast('📴 Pas de réseau : ta boîte s’ouvre telle qu’elle était à ta dernière visite sur ce poste.');
 }
 
 /** Pastille ☁️ : où en est l'envoi au serveur. */
@@ -233,7 +272,13 @@ function openTeacherOnline() {
   const e = espace!;
   clearUi();
   game.loadOwner({ id: '__none__', name: '', role: 'student', color: '#fff' }, { readOnly: true });
-  teacherUi = new TeacherOnlineUi(game, editor, e, {
+  teacherUi = new TeacherOnlineUi(game, editor, e, teacherOnlineActions(e), classeDemandee());
+  teacherUi.mount();
+  current = teacherUi;
+}
+
+function teacherOnlineActions(e: EspaceProf): ConstructorParameters<typeof TeacherOnlineUi>[3] {
+  return {
     onExit: () => {
       teacherUi = null;
       startScreen('role');
@@ -243,9 +288,8 @@ function openTeacherOnline() {
       repo.montrer(b);
       openStudent(b.user, true, (c) => e.supprimerCarteEleve(id, Number(c.content.id.slice(1))));
     },
-  }, classeDemandee());
-  teacherUi.mount();
-  current = teacherUi;
+    maBoite: (bouton) => openBoitePerso(bouton),
+  };
 }
 
 function openTeacher(t: User) {
@@ -257,6 +301,7 @@ function openTeacher(t: User) {
       startScreen('role');
     },
     viewStudent: (u) => openStudent(u, true),
+    maBoite: () => openStudent(t, false, undefined, true),
   });
   teacherUi.mount();
   current = teacherUi;

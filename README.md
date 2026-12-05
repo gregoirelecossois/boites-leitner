@@ -51,6 +51,10 @@ npm run build    # version de production dans dist/
 - Création de cartes avec le même éditeur, envoi à toute la classe ou à certains élèves : elles **tombent du
   ciel** dans la boîte 1 de l'élève à sa prochaine connexion.
 - Import de cartes, gestion des classes et des élèves, règle d'erreur par classe, sauvegarde/restauration JSON.
+- « 🎒 Ma boîte » : une boîte perso pour réviser de son côté, exactement comme un élève (création de cartes,
+  révisions, tiroir de réglages). Elle est privée : ses cartes n'apparaissent ni dans les « Cartes de
+  l'établissement » ni dans les statistiques des classes. En ligne, elle est enregistrée sur le serveur avec le
+  compte de l'enseignant ; en mode libre, sur le poste. Le bouton du tiroir ramène au tableau de bord.
 
 ## Format d'import conseillé
 

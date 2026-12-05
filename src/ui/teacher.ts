@@ -20,7 +20,12 @@ export class TeacherUi {
     private game: Game,
     private editor: Editor,
     private teacher: User,
-    private actions: { onExit: () => void; viewStudent: (u: User) => void },
+    private actions: {
+      onExit: () => void;
+      viewStudent: (u: User) => void;
+      /** sa propre boîte, pour réviser comme un élève */
+      maBoite: () => void;
+    },
   ) {
     const mine = this.classes();
     this.classId = mine[0]?.id ?? null;
@@ -55,6 +60,7 @@ export class TeacherUi {
             <button class="btn primary" data-a="create">✎ Créer une carte</button>
             <button class="btn" data-a="import">⇪ Importer des cartes</button>
             <button class="btn ghost" data-a="backup">💾 Sauvegarde</button>
+            <button class="btn ghost" data-a="mabox" title="Ta boîte à toi, pour réviser comme un élève">🎒 Ma boîte</button>
             <button class="icon-btn" data-a="settings" title="Réglages">⚙️</button>
             <button class="icon-btn" data-a="exit" title="Quitter">🚪</button>
           </div>
@@ -202,6 +208,7 @@ export class TeacherUi {
     else if (a === 'backup') this.openBackup();
     else if (a === 'settings') openSettings();
     else if (a === 'exit') this.actions.onExit();
+    else if (a === 'mabox') this.actions.maBoite();
     else if (a === 'newclass') this.newClass();
     else if (a === 'addstudents') this.addStudents();
     else if (b.dataset.view) this.actions.viewStudent(repo.users.get(b.dataset.view)!);

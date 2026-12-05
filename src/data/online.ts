@@ -339,6 +339,8 @@ export class EnvoiServeur implements StorageAdapter {
   private aRefaire = false;
   private echecs = 0;
   private etat: EtatEnvoi = 'ok';
+  /** remplacée par une autre file sur le même compte (l'enseignant rouvre sa boîte) */
+  private arretee = false;
   /** opérations en train de partir : on n'y touche plus (elles sont retirées une fois acceptées) */
   private enCours = new Set<Op>();
   /** révision arrivée avant le déplacement qu'elle a produit (le Repo écrit dans un ordre variable) */
@@ -481,7 +483,7 @@ export class EnvoiServeur implements StorageAdapter {
   }
 
   programmer(delai: number) {
-    if (this.etat === 'expire') return;
+    if (this.etat === 'expire' || this.arretee) return;
     if (this.c.file.length && this.etat === 'ok') this.poserEtat('envoi');
     clearTimeout(this.minuteur);
     this.minuteur = window.setTimeout(() => void this.envoyer(), delai);
@@ -500,11 +502,11 @@ export class EnvoiServeur implements StorageAdapter {
       this.aRefaire = true;
       return false;
     }
-    if (this.etat === 'expire') return false;
+    if (this.etat === 'expire' || this.arretee) return false;
     this.enVol = true;
     let ok = true;
     try {
-      while (this.c.file.length) {
+      while (this.c.file.length && !this.arretee) {
         const lot = this.prochainLot();
         for (const o of lot) this.enCours.add(o);
         try {
@@ -666,6 +668,18 @@ export class EnvoiServeur implements StorageAdapter {
     await this.envoyer();
     await ecrireCache(this.cle, this.c);
   }
+
+  /**
+   * Une nouvelle file va reprendre ce compte : celle-ci finit l'envoi en vol, écrit le
+   * cache (que la nouvelle relira) et ne bouge plus — sinon une même opération partirait deux fois.
+   */
+  async arreter() {
+    this.arretee = true;
+    clearTimeout(this.minuteur);
+    clearTimeout(this.sauvegarde);
+    while (this.enVol) await new Promise((r) => setTimeout(r, 50));
+    await ecrireCache(this.cle, this.c);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -704,6 +718,12 @@ export async function ouvrirBoite(): Promise<BoiteEnLigne> {
   if (!eleve) throw new Error('Personne n’est connecté.');
   const moi = 'compte-' + eleve.id;
   const cle = 'eleve:' + eleve.id;
+  // l'enseignant qui rouvre sa boîte : l'ancienne file passe la main à la nouvelle
+  if (envoiEnCours) {
+    await envoiEnCours.vider().catch(() => {});
+    await envoiEnCours.arreter();
+    envoiEnCours = null;
+  }
 
   const c = (await lireCache(cle)) ?? cacheVide();
   const stockage = new EnvoiServeur(cle, c);
