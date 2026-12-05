@@ -25,6 +25,8 @@ export class StudentUi {
       /** en ligne : pastille d'état de l'envoi au serveur, placée avant les boutons */
       badge?: HTMLElement;
       exitTitle?: string;
+      /** en lecture seule, côté enseignant en ligne : retirer une carte de l'élève qui n'a pas sa place */
+      retirer?: (c: CardObject) => Promise<void>;
     },
   ) {}
 
@@ -117,6 +119,34 @@ export class StudentUi {
   private canDelete(_c: CardObject) {
     return !this.opts.readOnly;
   }
+  /** Seules les cartes écrites par l'élève : celles du prof se retirent de la banque ou du paquet. */
+  private canRemove(c: CardObject) {
+    return !!this.opts.readOnly && !!this.opts.retirer && c.content.authorRole === 'student';
+  }
+
+  /** L'enseignant retire une carte de l'élève : effacée sur le serveur, avec ses photos. */
+  private async remove(c: CardObject, b: HTMLButtonElement) {
+    const qui = this.user.name;
+    const ok = await confirmBox(
+      `Retirer cette carte de la boîte de ${qui} ? Elle sera effacée avec ses photos.`,
+      'Retirer',
+    );
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      await this.opts.retirer!(c);
+    } catch (e) {
+      b.disabled = false;
+      toast('Carte non retirée : ' + (e as Error).message);
+      return;
+    }
+    this.game.closeZoom(true);
+    repo.del('state', c.state.id);
+    repo.del('content', c.content.id);
+    this.game.removeCard(c);
+    sfx.evaporate();
+    toast(`Carte retirée de la boîte de ${qui}. Pense à lui dire pourquoi.`);
+  }
 
   private showZoom(c: CardObject | null) {
     for (const n of this.zoomNodes) n.remove();
@@ -129,7 +159,7 @@ export class StudentUi {
     bar.innerHTML = `
       <div class="row"><span class="ask">Réfléchis… puis touche la carte pour la retourner</span></div>
       <div class="row">
-        ${this.canEdit(c) ? '<button class="btn ghost" data-a="edit">✎ Modifier</button>' : ''}${this.canDelete(c) ? '<button class="btn ghost" data-a="del" title="Supprimer">🗑</button>' : ''}
+        ${this.canEdit(c) ? '<button class="btn ghost" data-a="edit">✎ Modifier</button>' : ''}${this.canDelete(c) ? '<button class="btn ghost" data-a="del" title="Supprimer">🗑</button>' : ''}${this.canRemove(c) ? '<button class="btn ghost" data-a="retirer" title="Pour une carte qui n’a pas sa place : photo d’un camarade, information personnelle…">🗑 Retirer cette carte</button>' : ''}
       </div>
       ${ro ? '' : `<div class="row answer">
         <button class="btn ko" data-a="ko">✗ Pas encore <kbd>←</kbd></button>
@@ -142,6 +172,7 @@ export class StudentUi {
       if (a === 'ok') this.game.answerZoomed(true);
       else if (a === 'ko') this.game.answerZoomed(false);
       else if (a === 'edit') this.edit(c);
+      else if (a === 'retirer') void this.remove(c, b);
       else if (a === 'del') {
         if (await confirmBox('Supprimer cette carte de ta boîte ?', 'Supprimer')) {
           // une carte du prof (ou sa copie modifiée) ne doit pas revenir à la prochaine connexion

@@ -92,6 +92,8 @@ par poste.
 **Enseignant** (portée établissement via `sessionProf()`)
 - `GET /api/prof/leitner/classe/:id` — progrès par élève, cartes les plus difficiles.
 - `GET /api/prof/leitner/eleve/:id` — boîte d'un élève en lecture seule (« 👀 Boîte »).
+- `DELETE /api/prof/leitner/eleve/:id/carte/:carte` — retire une carte écrite par l'élève qui n'a
+  pas sa place, avec ses photos (effacées aussitôt), journalisé (ajouté le 5 déc. 2026).
 - Paquets : lister, créer/modifier, envoyer à une classe ou à des élèves, retirer.
 - `PUT /api/prof/leitner/classe/:id/reglages`.
 
@@ -177,7 +179,8 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
   dans `anciennes-versions/`. **Mention aux familles** : partie « La boîte à savoirs » ; sa version
   courte est aussi celle de la fenêtre de connexion (`scripts/compte.js` de l'atelier).
 - Consigne aux élèves avant la première séance : ni photo de personne, ni information personnelle
-  sur les cartes. L'enseignant voit les cartes mais ne peut pas les supprimer.
+  sur les cartes. L'enseignant ne peut pas modifier une carte d'élève, mais il peut la **retirer**
+  (« 🗑 Retirer cette carte » dans la boîte de l'élève) : effacée avec ses photos, journalisé.
 
 ## 7. Choix validés le 4 déc. 2026
 
@@ -186,4 +189,5 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
 2. Une carte du prof corrigée après envoi est **mise à jour chez les élèves**, sauf s'ils en ont
    fait leur propre copie modifiée.
 3. Les élèves peuvent **ajouter des photos**, dans la limite de 8 Mo chacun.
-4. Le prof voit les **cartes créées par ses élèves** (lecture seule).
+4. Le prof voit les **cartes créées par ses élèves** (lecture seule). Complété le 5 déc. 2026 : il
+   peut retirer une carte qui n'a pas sa place (RGPD : agir sans supprimer le compte).
