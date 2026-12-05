@@ -441,6 +441,18 @@ kbd {
   display: flex;
   animation: rise 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
+.zoom-bar .wait {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0 18px;
+  min-height: 44px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 15px;
+}
 .zoom-bar .ask {
   font-weight: 700;
   color: var(--ink-soft);
