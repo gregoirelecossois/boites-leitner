@@ -1,10 +1,41 @@
 // Dessin d'une face de carte sur un canvas 2D (utilisé comme texture 3D).
 import { CARD } from '../config';
 import { imageUrl, isImageRef } from '../data/imageStore';
+import { prefs } from '../data/prefs';
 import type { Face, FaceEl, ImageEl, StrokeEl, TextEl } from '../data/types';
 
 export const ASPECT = CARD.H / CARD.W;
-export const CARD_FONT = 'Andika';
+
+// ---------- Police des cartes : Andika, ou OpenDyslexic en « mode Dys » ----------
+let dys = prefs.get('leitner-dys') === '1';
+const fontListeners = new Set<() => void>();
+/** Police (pile CSS) du texte des cartes. */
+export const cardFont = () => (dys ? 'OpenDyslexic, Andika, Nunito, sans-serif' : 'Andika, Nunito, sans-serif');
+export const isDys = () => dys;
+/** Prévient quand la police des cartes change (une fois la nouvelle police chargée). */
+export function onCardFont(fn: () => void) {
+  fontListeners.add(fn);
+  return () => fontListeners.delete(fn);
+}
+/** Le canvas n'attend pas les polices : on charge OpenDyslexic avant de redessiner. */
+async function chargerDys() {
+  try {
+    await Promise.all([document.fonts.load('40px OpenDyslexic'), document.fonts.load('bold 40px OpenDyslexic')]);
+  } catch {
+    /* police indisponible : le texte reste en Andika */
+  }
+}
+export async function setDys(on: boolean) {
+  dys = on;
+  prefs.set('leitner-dys', on ? '1' : '0');
+  document.body.classList.toggle('dys', on);
+  if (on) await chargerDys();
+  fontListeners.forEach((f) => f());
+}
+if (dys) {
+  document.body.classList.add('dys');
+  void chargerDys().then(() => fontListeners.forEach((f) => f()));
+}
 
 const imgCache = new Map<string, HTMLImageElement>();
 const asyncListeners = new Set<() => void>();
@@ -186,7 +217,7 @@ export function layoutText(ctx: CanvasRenderingContext2D, el: TextEl, scale: num
   const maxW = Math.max(0.2, Math.min(0.88, 2 * Math.min(el.x, 1 - el.x) * 0.94)) * scale;
   const maxH = Math.max(0.08, Math.min(ASPECT * 0.8, 2 * Math.min(el.y, ASPECT - el.y) * 0.9)) * scale;
   const fit = (px: number) => {
-    ctx.font = `${px}px ${CARD_FONT}, Nunito, sans-serif`;
+    ctx.font = `${px}px ${cardFont()}`;
     const lines = wrapLines(ctx, el.text, maxW);
     const lh = px * 1.2;
     const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
@@ -215,7 +246,7 @@ export function drawText(ctx: CanvasRenderingContext2D, el: TextEl, scale: numbe
   ctx.fillStyle = el.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `${L.px}px ${CARD_FONT}, Nunito, sans-serif`;
+  ctx.font = `${L.px}px ${cardFont()}`;
   const cx = el.x * scale;
   let y = el.y * scale - L.h / 2 + L.lh / 2;
   for (const l of L.lines) {

@@ -35,8 +35,14 @@ npm run build    # version de production dans dist/
   - **café** : « tink » et onde à la surface → cœur dessiné dans la mousse → la vapeur fait des cœurs →
     ça bouillonne et la tasse tremble → ça déborde, flaque sur la table… qui s'évapore, et tout redevient normal.
 - Bruitages doux synthétisés (aucun fichier) : sélection, prise, séparation, chute, rangement, retournement,
-  crayon, gomme, réussite, évaporation, ronronnement. Réglage du volume et emplacement prévu pour une
-  musique d'ambiance (`sfx.setMusic(url)` dans `src/engine/audio.ts`, fichier à mettre dans `public/music/`).
+  crayon, gomme, réussite, évaporation, ronronnement.
+- Musique d'ambiance au choix, **Zen** ou **Lo-Fi** (deux morceaux chacun, enchaînés en fondu, dans
+  `public/music/`, liste dans `AMBIANCES` de `src/engine/audio.ts`). Elle démarre au premier geste et se met en
+  pause quand l'onglet est caché. Les choix (ambiance, musique coupée, volumes) restent sur le poste.
+- Tiroir de réglages : un petit bout d'onglet dépasse du bord droit, à toucher ou à tirer. Il contient
+  l'ambiance, « Couper la musique », les volumes (musique, bruitages), le **mode Dys** (texte des cartes en
+  OpenDyslexic, police sous licence OFL, retenu sur le poste) et le bouton pour sortir. Côté enseignant, les mêmes réglages
+  sont dans la fenêtre ⚙️.
 
 **Enseignant·e**
 - Progrès par élève : répartition des cartes par boîte, cartes à revoir, activité sur 7 jours, taux de réussite,
@@ -90,5 +96,4 @@ src/
   adaptateur serveur (Supabase, Firebase, API maison…) pour que profs et élèves partagent les données entre
   appareils. Aujourd'hui tout reste dans le navigateur (export/import JSON disponible).
 - **Comptes** : l'accueil est un simple choix de prénom, sans mot de passe (à remplacer par une vraie connexion).
-- **Musique** : brancher le fichier avec `sfx.setMusic('/music/....mp3')`.
 - **Poids** : Rapier est embarqué en base64 dans le JS (~5 Mo, ~1,9 Mo compressé) ; on pourra le charger à part.

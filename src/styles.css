@@ -270,7 +270,8 @@ kbd {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
   left: 14px;
-  right: 14px;
+  /* place pour l'onglet du tiroir, collé au bord droit */
+  right: 30px;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -284,11 +285,25 @@ kbd {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
   background: var(--glass);
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
   border-radius: 999px;
   padding: 6px 18px 6px 6px;
+}
+.who .avatar {
+  flex: none;
+}
+.who > div {
+  min-width: 0;
+}
+.who b,
+.who small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .who .avatar {
   width: 40px;
@@ -300,6 +315,7 @@ kbd {
   font-size: 16px;
 }
 .who small {
+  display: block;
   color: var(--ink-soft);
   font-weight: 700;
 }
@@ -436,6 +452,7 @@ kbd {
   right: 16px;
 }
 body.zooming .hud-top,
+body.zooming .tiroir-tab,
 body.zooming .hint,
 body.zooming .fab,
 body.zooming .readonly-banner {
@@ -827,6 +844,9 @@ table.students td:last-child {
 
 /* ---------- Éditeur ---------- */
 body.editing .hud-top,
+body.editing .tiroir-tab,
+body.editing .tiroir,
+body.editing .tiroir-voile,
 body.editing .fab,
 body.editing .hint,
 body.editing .dash {
@@ -1105,10 +1125,20 @@ body.editing .dash {
     display: none;
   }
   .who {
-    padding-right: 14px;
+    gap: 9px;
+    padding: 5px 14px 5px 5px;
+  }
+  .who .avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
   .who b {
     font-size: 15px;
+    line-height: 1.2;
+  }
+  .who .due {
+    padding: 2px 9px;
   }
   .icon-btn {
     width: 40px;
@@ -1232,4 +1262,223 @@ body.editing .dash {
   gap: 4px;
   justify-content: center;
   margin-top: 4px;
+}
+
+/* ---------- Tiroir de réglages (bord droit) ---------- */
+.tiroir-tab {
+  /* seul un petit bout d'onglet dépasse du bord droit : fin, mais haut pour bien l'attraper */
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: 0;
+  z-index: 26;
+  width: 18px;
+  height: 96px;
+  padding: 0;
+  border: none;
+  border-radius: 14px 0 0 14px;
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+  transition: transform 0.38s cubic-bezier(0.25, 1.1, 0.4, 1), width 0.2s;
+}
+.tiroir-tab::before {
+  /* zone de toucher plus large que le bout visible */
+  content: '';
+  position: absolute;
+  inset: -6px 0 -6px -18px;
+}
+.tiroir-tab i {
+  /* poignée : deux petits traits qui invitent à tirer */
+  width: 6px;
+  height: 30px;
+  border-left: 2px solid rgba(224, 96, 126, 0.55);
+  border-right: 2px solid rgba(224, 96, 126, 0.55);
+  box-sizing: border-box;
+}
+.tiroir-tab:hover {
+  width: 24px;
+}
+.tiroir-tab:focus-visible,
+.tiroir .ambiance:focus-visible,
+.tiroir .btn:focus-visible {
+  outline: 3px solid var(--pink-deep);
+  outline-offset: 2px;
+}
+.tiroir-voile {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  background: rgba(250, 225, 232, 0.35);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+.tiroir {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  width: min(330px, calc(100vw - 56px));
+  padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) 20px;
+  background: var(--cream);
+  border-radius: 28px 0 0 28px;
+  box-shadow: -12px 0 40px rgba(150, 90, 110, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* les glissés horizontaux ferment le tiroir, les verticaux le font défiler */
+  touch-action: pan-y;
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.38s cubic-bezier(0.25, 1.1, 0.4, 1);
+}
+.tiroir-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+.tiroir-tete h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.tiroir-tete .icon-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+  box-shadow: none;
+  background: rgba(120, 90, 110, 0.07);
+}
+.tiroir .sortir {
+  margin-top: auto;
+  width: 100%;
+  font-size: 16px;
+  padding: 13px 20px;
+}
+.reglages-son {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.reg-titre {
+  font-weight: 800;
+  margin: 6px 0 2px;
+}
+.ambiances {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.ambiance {
+  border: 2px solid transparent;
+  border-radius: 20px;
+  background: white;
+  box-shadow: var(--shadow);
+  padding: 12px 8px 10px;
+  font: inherit;
+  font-weight: 800;
+  color: var(--ink);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1), border-color 0.2s, background 0.2s;
+}
+.ambiance span {
+  font-size: 28px;
+  line-height: 1.1;
+}
+.ambiance:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+.ambiance.on {
+  border-color: var(--pink-deep);
+  background: #fff3f6;
+}
+.musique-onoff {
+  margin: 10px 0 2px;
+  width: 100%;
+}
+.reglages-son.sans-musique .ambiance:not(:hover) {
+  opacity: 0.7;
+}
+label.field.reg-vol {
+  grid-template-columns: 112px 1fr;
+  align-items: center;
+  margin: 6px 0;
+}
+body.dys .ed-bottom textarea {
+  font-family: OpenDyslexic, Andika, Nunito, sans-serif;
+}
+.dys-bascule {
+  display: grid;
+  grid-template-columns: 46px 1fr 46px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: none;
+  border-radius: 20px;
+  background: white;
+  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+}
+.dys-apercu {
+  font-family: OpenDyslexic, Andika, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #fff3f6;
+  display: grid;
+  place-items: center;
+}
+.dys-texte {
+  font-weight: 800;
+}
+.dys-texte small {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.dys-bascule i {
+  /* interrupteur */
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(120, 90, 110, 0.2);
+  transition: background 0.2s;
+}
+.dys-bascule i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.dys-bascule.on i {
+  background: var(--pink-deep);
+}
+.dys-bascule.on i::after {
+  transform: translateX(20px);
+}
+.tiroir .dys-bascule:focus-visible {
+  outline: 3px solid var(--pink-deep);
+  outline-offset: 2px;
 }

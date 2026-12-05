@@ -9,7 +9,7 @@ import { LeitnerBox } from './box';
 import { CardObject } from './cardObject';
 import { Decor, TABLE } from './decor';
 import { Dust, Sparkles } from './effects';
-import { onImageLoaded } from './faceRenderer';
+import { onCardFont, onImageLoaded } from './faceRenderer';
 import { driveBody, Physics } from './physics';
 import { Prop, Props } from './props';
 import { Stage } from './stage';
@@ -111,6 +111,10 @@ export class Game {
       for (const c of g.cards.values()) c.redraw();
     });
     document.fonts?.ready.then(() => {
+      for (const c of g.cards.values()) c.redraw();
+    });
+    // mode Dys : toutes les cartes sont redessinées avec la nouvelle police
+    onCardFont(() => {
       for (const c of g.cards.values()) c.redraw();
     });
     g.loop();

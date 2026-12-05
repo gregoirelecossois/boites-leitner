@@ -1,6 +1,26 @@
 import { prefs } from '../data/prefs';
-// Bruitages doux synthétisés avec Web Audio (aucun fichier son requis).
-// Une musique d'ambiance pourra être branchée plus tard avec setMusic(url).
+// Bruitages doux synthétisés avec Web Audio (aucun fichier son requis),
+// et musique d'ambiance au choix (zen ou lo-fi) lue depuis public/music/.
+
+export type Ambiance = 'zen' | 'lofi';
+export const AMBIANCES: Record<Ambiance, { nom: string; icone: string; pistes: string[] }> = {
+  zen: { nom: 'Zen', icone: '🌿', pistes: ['zen-1.mp3', 'zen-2.mp3'] },
+  lofi: { nom: 'Lo-Fi', icone: '🎧', pistes: ['lofi-1.mp3', 'lofi-2.mp3'] },
+};
+/** durée des fondus entre deux morceaux (s) */
+const FONDU = 3;
+
+/** Une piste en cours : l'élément audio et son gain propre (pour les fondus). */
+interface Platine {
+  el: HTMLAudioElement;
+  gain: GainNode | null;
+  /** le morceau suivant a déjà pris le relais */
+  suite: boolean;
+  /** change à chaque nouveau morceau (pour ne pas couper un lecteur reparti entre-temps) */
+  jeton: number;
+}
+/** une fraction de seconde de silence (WAV), pour déverrouiller un lecteur pendant un geste */
+const SILENCE = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
 
 const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
 
@@ -10,11 +30,19 @@ class Sfx {
   sfxGain!: GainNode;
   private noiseBuf!: AudioBuffer;
   private loops = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode }>();
-  private music: HTMLAudioElement | null = null;
   private lastPlay = new Map<string, number>();
+  /** bruitages coupés */
   muted = prefs.get('leitner-muted') === '1';
   volume = Number(prefs.get('leitner-volume') ?? '0.7');
   musicVolume = Number(prefs.get('leitner-music') ?? '0.18');
+  /** musique voulue (coupée avec « Couper la musique ») */
+  musicOn = prefs.get('leitner-music-on') !== '0';
+  ambiance: Ambiance = prefs.get('leitner-ambiance') === 'lofi' ? 'lofi' : 'zen';
+  private musicGain: GainNode | null = null;
+  private platine: Platine | null = null;
+  private paire: Platine[] | null = null;
+  private piste = 0;
+  private ecouteurs = new Set<() => void>();
 
   /** À appeler sur un geste utilisateur (exigence des navigateurs). */
   unlock() {
@@ -45,13 +73,25 @@ class Sfx {
       b = 0.97 * b + 0.03 * w;
       d[i] = (w * 0.35 + b * 3) * 0.5;
     }
+    // la musique a son propre volume, à côté des bruitages
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicVolume;
+    this.musicGain.connect(this.ctx.destination);
+    // onglet caché : la musique se met en pause, elle reprend au retour
+    document.addEventListener('visibilitychange', () => {
+      const el = this.platine?.el;
+      if (!el) return;
+      if (document.hidden) el.pause();
+      else void el.play().catch(() => {});
+    });
+    if (this.musicOn) this.startMusic();
   }
 
+  /** Coupe ou remet les bruitages (la musique a son propre réglage). */
   setMuted(m: boolean) {
     this.muted = m;
     prefs.set('leitner-muted', m ? '1' : '0');
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.05);
-    if (this.music) this.music.muted = m;
   }
   setVolume(v: number) {
     this.volume = v;
@@ -61,19 +101,114 @@ class Sfx {
   setMusicVolume(v: number) {
     this.musicVolume = v;
     prefs.set('leitner-music', String(v));
-    if (this.music) this.music.volume = v;
+    if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    else if (this.platine) this.platine.el.volume = Math.min(1, v);
   }
-  /** Branche une musique d'ambiance en boucle (volume bas). */
-  setMusic(url: string | null) {
-    this.music?.pause();
-    this.music = null;
-    if (!url) return;
-    const a = new Audio(url);
-    a.loop = true;
-    a.volume = this.musicVolume;
-    a.muted = this.muted;
-    a.play().catch(() => {});
-    this.music = a;
+
+  // ----------- Musique d'ambiance -----------
+  /** Prévient quand la musique démarre, s'arrête ou change d'ambiance ; renvoie de quoi se désabonner. */
+  onMusic(f: () => void) {
+    this.ecouteurs.add(f);
+    return () => this.ecouteurs.delete(f);
+  }
+  setMusicOn(on: boolean) {
+    this.musicOn = on;
+    prefs.set('leitner-music-on', on ? '1' : '0');
+    if (on) this.startMusic();
+    else this.stopMusic();
+  }
+  /** Change d'ambiance : le morceau en cours s'efface, le nouveau arrive en douceur. */
+  setAmbiance(a: Ambiance) {
+    const change = a !== this.ambiance;
+    this.ambiance = a;
+    prefs.set('leitner-ambiance', a);
+    if (!this.musicOn) this.setMusicOn(true);
+    else if (change && this.ctx) {
+      this.piste = 0;
+      this.jouer(0);
+    }
+  }
+  private startMusic() {
+    if (!this.ctx || this.platine) {
+      this.ecouteurs.forEach((f) => f());
+      return;
+    }
+    this.piste = Math.floor(Math.random() * AMBIANCES[this.ambiance].pistes.length);
+    this.jouer(this.piste);
+  }
+  private stopMusic() {
+    const p = this.platine;
+    this.platine = null;
+    if (p) this.eteindre(p, 0.8);
+    this.ecouteurs.forEach((f) => f());
+  }
+  /**
+   * Deux lecteurs créés une fois, pendant le premier geste, puis utilisés à tour de rôle :
+   * sur iPad, un lecteur lancé par un geste peut ensuite changer de morceau tout seul.
+   */
+  private platines(): Platine[] {
+    if (this.paire) return this.paire;
+    this.paire = [0, 1].map(() => {
+      const el = new Audio();
+      el.preload = 'auto';
+      let gain: GainNode | null = null;
+      if (this.ctx && this.musicGain) {
+        // passer par Web Audio : le volume se règle aussi sur iPad (el.volume y est ignoré)
+        gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        this.ctx.createMediaElementSource(el).connect(gain).connect(this.musicGain);
+      }
+      const p: Platine = { el, gain, suite: false, jeton: 0 };
+      // un peu avant la fin, le morceau suivant prend le relais (fondu enchaîné)
+      el.addEventListener('timeupdate', () => {
+        if (p.suite || this.platine !== p || !el.duration) return;
+        if (el.duration - el.currentTime < FONDU) this.suivant(p);
+      });
+      el.addEventListener('ended', () => {
+        if (this.platine === p && !p.suite) this.suivant(p);
+      });
+      return p;
+    });
+    // le second lecteur est « déverrouillé » tout de suite par un silence
+    const autre = this.paire[1].el;
+    autre.src = SILENCE;
+    void autre.play().then(() => autre.pause(), () => {});
+    return this.paire;
+  }
+  private suivant(p: Platine) {
+    p.suite = true;
+    this.piste = (this.piste + 1) % AMBIANCES[this.ambiance].pistes.length;
+    this.jouer(this.piste);
+  }
+  /** Lance la piste i de l'ambiance courante, en fondu, sur le lecteur libre ; l'autre s'efface. */
+  private jouer(i: number) {
+    const pistes = AMBIANCES[this.ambiance].pistes;
+    const old = this.platine;
+    const [a, b] = this.platines();
+    const p = old === a ? b : a;
+    p.jeton++;
+    p.suite = false;
+    p.el.src = import.meta.env.BASE_URL + 'music/' + pistes[i % pistes.length];
+    if (this.ctx && p.gain) {
+      p.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      p.gain.gain.setValueAtTime(0, this.ctx.currentTime);
+      p.gain.gain.setTargetAtTime(1, this.ctx.currentTime, FONDU / 4);
+    } else p.el.volume = Math.min(1, this.musicVolume);
+    this.platine = p;
+    if (old) this.eteindre(old, old.suite ? FONDU : 1.2);
+    if (!document.hidden) void p.el.play().catch(() => {});
+    this.ecouteurs.forEach((f) => f());
+  }
+  private eteindre(p: Platine, duree: number) {
+    const jeton = p.jeton;
+    if (this.ctx && p.gain) {
+      p.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      p.gain.gain.setTargetAtTime(0, this.ctx.currentTime, duree / 4);
+    } else p.el.volume = 0;
+    setTimeout(() => {
+      // le lecteur a pu reprendre un autre morceau entre-temps
+      if (p.jeton === jeton && this.platine !== p) p.el.pause();
+    }, duree * 1000 + 200);
   }
 
   private ok(key: string, minGap = 0.03): boolean {

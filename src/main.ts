@@ -1,5 +1,7 @@
 import '@fontsource/andika/latin-400.css';
 import '@fontsource/andika/latin-700.css';
+import '@fontsource/opendyslexic/latin-400.css';
+import '@fontsource/opendyslexic/latin-700.css';
 import '@fontsource/nunito/latin-400.css';
 import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-700.css';
