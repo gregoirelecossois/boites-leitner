@@ -13,7 +13,9 @@ export const PENCIL = { len: 0.78, r: 0.036, tip: 0.12 };
 export function buildPencil(color: string): THREE.Group {
   const g = new THREE.Group();
   const bodyLen = PENCIL.len - PENCIL.tip;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(PENCIL.r, PENCIL.r, bodyLen, 6), matte(color, { roughness: 0.55, flatShading: true }));
+  // corps ouvert aux deux bouts : son disque du bas était dans le même plan que celui de l'embout
+  // blanc (les deux se disputaient les pixels et le bout scintillait) ; celui du haut est caché par le bois
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(PENCIL.r, PENCIL.r, bodyLen, 6, 1, true), matte(color, { roughness: 0.55, flatShading: true }));
   body.position.y = -PENCIL.tip / 2;
   const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.012, PENCIL.r, PENCIL.tip * 0.75, 6), matte('#f3d3a8'));
   wood.position.y = bodyLen / 2 - PENCIL.tip / 2 + (PENCIL.tip * 0.75) / 2;
@@ -273,7 +275,8 @@ export class Props {
     // gomme
     {
       const g = buildEraser();
-      const pos = new THREE.Vector3(-1.95, ERASER.h / 2 + 0.01, 2.55);
+      // posée sur le tapis (2 cm d'épaisseur)
+      const pos = new THREE.Vector3(-1.95, ERASER.h / 2 + 0.025, 2.55);
       const quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, 0));
       const p = new Prop('eraser', g, '#f7b6c5', physics, pos, quat);
       this.group.add(g);
