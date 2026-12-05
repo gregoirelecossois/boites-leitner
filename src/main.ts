@@ -10,6 +10,7 @@ import {
   comptesDisponibles,
   deconnecter,
   ErreurApi,
+  nettoyerPoste,
   ouvrirBoite,
   ouvrirConnexion,
   type BoiteEnLigne,
@@ -299,6 +300,8 @@ async function chargerEnLigne(): Promise<boolean> {
 }
 
 async function boot() {
+  // poste partagé : rien ne reste d'un élève qui s'est déconnecté (ici ou dans l'atelier)
+  if (comptesDisponibles()) await nettoyerPoste(compteConnecte()?.id ?? null).catch(() => {});
   if (!(await chargerEnLigne())) await repo.load();
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   game = await Game.create(canvas);

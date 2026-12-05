@@ -67,6 +67,7 @@ export function ouvrirConnexion() {
 
 export async function deconnecter() {
   await envoiEnCours?.vider();
+  await nettoyerPoste(null);
   await store()?.deconnexion();
 }
 
@@ -248,6 +249,75 @@ export async function ecrireCache(cle: string, c: unknown): Promise<void> {
     t.oncomplete = () => resolve();
     t.onerror = () => resolve();
   });
+}
+
+// ---------------------------------------------------------------------------
+// Poste partagé : rien d'un autre élève ne reste dans le navigateur
+// ---------------------------------------------------------------------------
+
+const BASE_IMAGES = 'leitner-en-ligne-images';
+
+function requete<T>(r: IDBRequest<T>): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => resolve(undefined);
+  });
+}
+
+function ouvrirImages(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    try {
+      const r = indexedDB.open(BASE_IMAGES, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('img');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * Comme l'atelier, qui efface les données d'un élève du navigateur à sa déconnexion :
+ * ce poste ne garde que la boîte (et les photos) du compte `garder` — personne si null.
+ * Seule exception : les révisions et cartes d'un autre compte qui ne sont pas encore
+ * parties (réseau coupé à sa déconnexion). Elles restent, sans le reste de sa boîte,
+ * jusqu'à sa prochaine connexion sur ce poste — les effacer, ce serait perdre son travail.
+ * Appelé au démarrage (déconnexion faite depuis une page de l'atelier) et à la
+ * déconnexion dans Leitner.
+ */
+export async function nettoyerPoste(garder: number | null) {
+  const d = await ouvrirCache();
+  if (!d) return;
+  const t = () => d.transaction('kv', 'readwrite').objectStore('kv');
+  const cles = ((await requete(t().getAllKeys())) ?? []).map(String);
+  const utiles = new Set<string>();
+  for (const cle of cles) {
+    const v = (await requete(t().get(cle))) as (Cache & { cartes?: Record<number, CarteServeur> }) | undefined;
+    if (!v) continue;
+    const compte = Number(cle.split(':')[1]);
+    if (compte === garder) {
+      for (const c of Object.values(v.contents ?? {})) for (const ref of refsImages(c.front, c.back)) utiles.add(ref);
+      for (const k of Object.values(v.cartes ?? {})) for (const ref of refsImages(k.recto, k.verso)) utiles.add(ref);
+    } else if (cle.startsWith('eleve:') && v.file?.length) {
+      // pas encore parti : on garde la file, rien d'autre
+      for (const o of v.file) if (o.t === 'carte') for (const ref of refsImages(o.recto, o.verso)) utiles.add(ref);
+      if (Object.keys(v.contents).length || Object.keys(v.states).length) {
+        await requete(t().put({ ...v, depuis: null, contents: {}, states: {} }, cle));
+      }
+      continue;
+    } else {
+      await requete(t().delete(cle));
+      continue;
+    }
+    for (const o of v.file ?? []) if (o.t === 'carte') for (const ref of refsImages(o.recto, o.verso)) utiles.add(ref);
+  }
+  const im = await ouvrirImages();
+  if (!im) return;
+  const ti = () => im.transaction('img', 'readwrite').objectStore('img');
+  for (const k of ((await requete(ti().getAllKeys())) ?? []).map(String)) {
+    if (!utiles.has(k)) await requete(ti().delete(k));
+  }
 }
 
 function cacheVide(): Cache {
@@ -605,7 +675,7 @@ export class EnvoiServeur implements StorageAdapter {
 /** Les images des cartes : téléchargées une fois, puis gardées sur le poste (elles ne changent jamais). */
 export function imagesEnLigne() {
   configurerImages({
-    base: 'leitner-en-ligne-images',
+    base: BASE_IMAGES,
     distant: (ref) => appel<Blob>('GET', '/api/leitner/image/' + ref.slice(4)).catch(() => null),
   });
 }
