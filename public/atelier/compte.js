@@ -441,14 +441,17 @@ function vueConnexion(){
         'Sans connexion, tu peux jouer, mais rien ne sera gardé quand tu changeras de poste.</p>'+
       /* Information des personnes (RGPD art. 13). Repliée pour ne pas encombrer la
          fenêtre, mais présente à l'endroit exact où la donnée est demandée — voir
-         docs/rgpd-mention-information.md, dont ceci est la version courte. */
+         la mention d'information aux familles (documents-rgpd/, hors dépôt), dont ceci
+         est la version courte : les deux changent ensemble. */
       '<details class="atl-rgpd"><summary>Que deviennent mes données ?</summary>'+
-        "<p>Ton prénom, ton nom, ta classe et ton avancement dans les jeux sont enregistrés "+
-        "sur un serveur en France, mis en place pour ton collège. Ça sert à deux choses : "+
-        "que tu retrouves ta progression sur n'importe quel poste, et que ton professeur "+
-        "puisse t'aider si tu bloques. Rien d'autre n'est collecté, rien n'est transmis à "+
-        "qui que ce soit, et tout est effacé à la fin de ta 3e (ou de ton CAP), au plus "+
-        "tard cinq ans après la création de ton compte.</p>"+
+        "<p>Ton prénom, ton nom, ta classe, ton avancement dans les jeux et les cartes de ta "+
+        "boîte à savoirs sont enregistrés sur un serveur en France, mis en place pour ton "+
+        "collège. Ça sert à deux choses : que tu retrouves ton travail sur n'importe quel "+
+        "poste, et que ton professeur puisse t'aider si tu bloques. Rien d'autre n'est "+
+        "collecté, rien n'est transmis à qui que ce soit, et tout est effacé à la fin de ta "+
+        "3e (ou de ton CAP), au plus tard cinq ans après la création de ton compte.</p>"+
+        "<p>Sur tes cartes, ne mets ni photo de quelqu'un, ni rien de personnel : ton "+
+        "professeur peut les voir.</p>"+
         "<p>Tu peux demander à voir, corriger ou effacer tes données : parles-en à ton "+
         "professeur ou au chef d'établissement.</p></details>"+
     '</div>';

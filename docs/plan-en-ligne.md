@@ -1,6 +1,6 @@
 # Brancher « Ma boîte à savoirs » sur le serveur de l'atelier
 
-Plan rédigé le 4 décembre 2026. **Étapes 1 à 5 faites** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
+Plan rédigé le 4 décembre 2026. **Étapes 1 à 5 faites, étape 6 en cours** (branche `feat/etape1-volume` ici, `feat/leitner-api` dans le dépôt de l'atelier) ; choix du § 7 validés.
 
 **Objectif** : chaque élève retrouve sa boîte sur n'importe quel poste, avec ses identifiants de
 l'atelier informatique ; l'enseignant suit ses classes et leur envoie des paquets de cartes.
@@ -165,14 +165,19 @@ Les routes `:id` sont numériques, comme toutes celles de l'API ; l'image fera e
    s'ouvre directement sur cette classe. Adresse dans `scripts/config.js` de l'atelier (`leitner`,
    vide → bouton caché), recopiée ici par `npm run sync:atelier`. Essayé : `prof.html` servi en
    local sur l'API d'essai → lien sur la 5B → Leitner ouvert sur l'onglet 5B.
-6. **Mise en service** — déploiement de l'API (recopier → redémarrer → empreinte), essai avec une
-   classe, puis les autres.
+6. **Mise en service** — ✅ API déployée le 5 déc. 2026 (empreinte vérifiée), Leitner publié sur
+   GitHub Pages ; ✅ poste partagé : la copie locale d'un élève est effacée à sa déconnexion
+   (`nettoyerPoste`) ; ✅ registre et mention aux familles mis à jour (voir § 6). Reste : essai
+   avec une classe, puis les autres.
 
 ## 6. Hors code
 
-- **Registre des traitements** : ajouter les cartes et photos des élèves (nouvelle catégorie de
-  données), mêmes durées que le compte. Mention d'information à compléter.
-- Consigne aux élèves : pas de photo de visage.
+- ✅ **Registre des traitements** (5 déc. 2026, `documents-rgpd/` de l'atelier, hors dépôt) : § 5.7
+  « Boîte à savoirs », durées, droits, sécurité, AIPD, points d'attention ; version du 5 oct. rangée
+  dans `anciennes-versions/`. **Mention aux familles** : partie « La boîte à savoirs » ; sa version
+  courte est aussi celle de la fenêtre de connexion (`scripts/compte.js` de l'atelier).
+- Consigne aux élèves avant la première séance : ni photo de personne, ni information personnelle
+  sur les cartes. L'enseignant voit les cartes mais ne peut pas les supprimer.
 
 ## 7. Choix validés le 4 déc. 2026
 
