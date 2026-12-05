@@ -157,10 +157,10 @@ export class Decor {
   }
   private buildBonsai() {
     const g = new THREE.Group();
-    const pot = matte('#93b8c3', { roughness: .38 });
+    const pot = matte('#c4d3cb', { roughness: .6 });
     const potMesh = part(g, lathe([[0, .012], [.39, .012], [.39, .058], [.49, .08], [.605, .31], [.65, .325], [.65, .373], [.59, .38], [.58, .31], [0, .31]]), pot, undefined, [1, 1, .62], true);
-    part(g, ball, matte('#634939'), [0, .343, 0], [.59, .048, .355]);
-    const moss = matte('#94aa60');
+    part(g, ball, matte('#8a6e5e'), [0, .343, 0], [.59, .048, .355]);
+    const moss = matte('#b2bd90');
     for (const x of [-.36, .27, .41])
       part(g, ball, moss, [x, .378, .035], [.155, .045, .127]);
     const bark = cloth('bois');
@@ -194,7 +194,7 @@ export class Decor {
           colors.push(col.r, col.g, col.b);
         }
       };
-      const wood = new THREE.Color('#79503a');
+      const wood = new THREE.Color('#9c7864');
       for (let j = 0; j < 19; j++) {
         const angle = j * 2.4, dist = Math.sqrt((j + .3) / 19), dx = Math.cos(angle), dz = Math.sin(angle);
         const endTwig = new V(dx * r * dist, r * (.46 - .52 * dist * dist + .14 * rand()), dz * r * dist * .81);
@@ -213,13 +213,13 @@ export class Decor {
           // Quelques jeunes feuilles sauge parmi les tons de cerisier en fleurs.
           const tint = rand();
           const col = new THREE.Color(tint < .025 ? '#95a187'
-            : tint < .20 ? '#d887a1' : tint < .46 ? '#ee9fb7'
-            : tint < .70 ? '#ffc1d1' : tint < .90 ? '#f6b0c5' : '#ffe1e6');
+            : tint < .20 ? '#e2b3c1' : tint < .46 ? '#eec3cf'
+            : tint < .70 ? '#f7d6de' : tint < .90 ? '#f2cad4' : '#fbe8ec');
           for (const sign of [-1, 1]) {
             const edge = mid.clone().addScaledVector(cross, sign);
             tri(base, ridge, edge, col);
             tri(ridge, tip, edge, col);
-            col.multiplyScalar(.82);
+            col.multiplyScalar(.88);
           }
         }
         if (j % 6 === 0)
@@ -229,12 +229,12 @@ export class Decor {
         const normal = new V(dx * .55, .38 + rand(), dz * .6 + .36).normalize();
         const u = new V().crossVectors(normal, new V(0, 0, 1)).normalize(), v = new V().crossVectors(normal, u);
         const radial = (a: number, l: number, h: number) => center.clone().addScaledVector(u, l * Math.cos(a)).addScaledVector(v, l * Math.sin(a)).addScaledVector(normal, h);
-        const pink = new THREE.Color(j % 2 ? '#ffe3ec' : '#ec6595');
+        const pink = new THREE.Color(j % 2 ? '#fcedf1' : '#e6a9bb');
         for (let k = 0; k < 5; k++) {
           const a = k * tau / 5 + angle, b = radial(a - .54, .042, .014), c = radial(a + .54, .042, .014), tip = radial(a, .058, .018);
           tri(center, b, c, pink);
           tri(b, tip, c, pink);
-          tri(radial(a, .009, .004), radial(a + tau / 5, .009, .004), radial(0, 0, .007), new THREE.Color('#ffce58'));
+          tri(radial(a, .009, .004), radial(a + tau / 5, .009, .004), radial(0, 0, .007), new THREE.Color('#f1d797'));
         }
       }
       const geo = new THREE.BufferGeometry();
@@ -253,10 +253,10 @@ export class Decor {
     // feuilles et pétales qui s'envolent quand on touche l'arbre
     const leafGeo = new THREE.CircleGeometry(0.055, 6);
     leafGeo.scale(0.55, 1.2, 1);
-    this.leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: '#efa2bb', side: THREE.DoubleSide, roughness: 0.7 }), 40);
+    this.leaves = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ color: '#f0c2cf', side: THREE.DoubleSide, roughness: 0.7 }), 40);
     const petalGeo = new THREE.CircleGeometry(0.05, 5);
     petalGeo.scale(1, 0.7, 1);
-    this.blossoms = new THREE.InstancedMesh(petalGeo, new THREE.MeshStandardMaterial({ color: '#f7b3c6', side: THREE.DoubleSide, roughness: 0.7 }), 80);
+    this.blossoms = new THREE.InstancedMesh(petalGeo, new THREE.MeshStandardMaterial({ color: '#f6cfd9', side: THREE.DoubleSide, roughness: 0.7 }), 80);
     for (const im of [this.leaves, this.blossoms]) {
       im.count = 0;
       im.frustumCulled = false;
@@ -371,7 +371,7 @@ export class Decor {
   private buildPetals() {
     const geo = new THREE.CircleGeometry(0.05, 5);
     geo.scale(1, 0.65, 1);
-    const mat = new THREE.MeshStandardMaterial({ color: '#f8bfd0', side: THREE.DoubleSide, roughness: 0.7 });
+    const mat = new THREE.MeshStandardMaterial({ color: '#f6cfd9', side: THREE.DoubleSide, roughness: 0.7 });
     const n = 36;
     this.petals = new THREE.InstancedMesh(geo, mat, n);
     this.petals.frustumCulled = false;
@@ -680,7 +680,7 @@ function cloth(kind: 'dos' | 'tête' | 'queue' | 'lin' | 'bois') {
         grain += 6 * Math.sin(i * 2) + 6 * Math.sin(j * 2);
       }
       else {
-        rgb = [121, 83, 61];
+        rgb = [152, 116, 95];
         grain += 14 * Math.sin(82 * v + 3 * Math.sin(12 * u + v * 9)) + 8 * Math.cos(190 * v + u * 19);
       }
       const k = (j * 256 + i) * 4;
