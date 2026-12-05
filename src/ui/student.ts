@@ -8,12 +8,13 @@ import type { CardObject } from '../engine/cardObject';
 import { newCardContent, type Editor } from '../engine/editor';
 import type { Game } from '../engine/game';
 import { avatar, confirmBox, el, esc, root, toast } from './dom';
-import { openSettings } from './settings';
+import { Tiroir } from './drawer';
 
 export class StudentUi {
   private nodes: HTMLElement[] = [];
   private zoomNodes: HTMLElement[] = [];
   private whoEl!: HTMLElement;
+  private tiroir: Tiroir | null = null;
 
   constructor(
     private game: Game,
@@ -48,25 +49,15 @@ export class StudentUi {
       sfx.unlock();
       if (!this.game.startReview()) sfx.select();
     });
-    const actions = el('div', 'hud-actions');
-    actions.innerHTML = `
-      <button class="icon-btn" data-a="mute" title="Son">${sfx.muted ? '🔇' : '🔊'}</button>
-      <button class="icon-btn" data-a="settings" title="Réglages">⚙️</button>
-      <button class="icon-btn" data-a="exit" title="${esc(this.opts.exitTitle ?? 'Changer d’utilisateur')}">🚪</button>`;
-    if (this.opts.badge) actions.prepend(this.opts.badge);
-    actions.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest('button');
-      if (!b) return;
-      sfx.unlock();
-      sfx.select();
-      if (b.dataset.a === 'mute') {
-        sfx.setMuted(!sfx.muted);
-        b.textContent = sfx.muted ? '🔇' : '🔊';
-      } else if (b.dataset.a === 'settings') openSettings();
-      else if (b.dataset.a === 'exit') this.opts.onExit();
-    });
-    top.append(this.whoEl, actions);
+    top.append(this.whoEl);
+    // seule la pastille d'envoi (en ligne) reste en haut ; le reste est dans le tiroir de droite
+    if (this.opts.badge) {
+      const actions = el('div', 'hud-actions');
+      actions.append(this.opts.badge);
+      top.append(actions);
+    }
     this.nodes.push(top);
+    this.tiroir = new Tiroir({ exitTitle: this.opts.exitTitle ?? 'Changer d’utilisateur', onExit: () => this.opts.onExit() });
     if (this.opts.readOnly) {
       const ro = el('div', 'readonly-banner', `👀 Boîte de ${esc(this.user.name)} <button class="btn small primary">Retour au tableau de bord</button>`);
       ro.querySelector('button')!.onclick = () => this.opts.onExit();
@@ -94,10 +85,13 @@ export class StudentUi {
       }
     }
     for (const n of this.nodes) root().appendChild(n);
+    for (const n of this.tiroir.nodes) root().appendChild(n);
     this.refreshWho();
   }
 
   unmount() {
+    this.tiroir?.dispose();
+    this.tiroir = null;
     for (const n of [...this.nodes, ...this.zoomNodes]) n.remove();
     this.nodes = [];
     this.zoomNodes = [];
