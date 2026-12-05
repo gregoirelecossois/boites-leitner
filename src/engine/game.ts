@@ -1,7 +1,7 @@
 // Chef d'orchestre : scène, physique, boîte, cartes, interactions.
 import * as THREE from 'three';
 import { ACQUIS, BOX, CARD, COMPARTMENTS } from '../config';
-import { dueAtFor, isDue, resolveMove } from '../data/leitner';
+import { dueAtFor, dueLabel, isDue, resolveMove } from '../data/leitner';
 import { repo } from '../data/repo';
 import type { CardContent, CardState, User } from '../data/types';
 import { sfx } from './audio';
@@ -302,9 +302,10 @@ export class Game {
     let review: null | { ok: boolean } = null;
     if (c.forceBox !== undefined) to = c.forceBox;
     else if (opts.review !== false) {
-      const r = resolveMove(from, dropped, this.rule);
+      const r = resolveMove(from, dropped, this.rule, isDue(s));
       to = r.to;
       review = r.review;
+      if (r.corrected && !review) this.tooEarly(s.dueAt);
       if (r.corrected && review?.ok) this.hooks.onToast?.(`🌱 Une boîte à la fois : direction la boîte ${COMPARTMENTS[to].label}`);
       if (r.corrected && review && !review.ok) this.hooks.onToast?.(`↺ Retour en boîte ${COMPARTMENTS[to].label} pour la revoir bientôt`);
     }
@@ -341,7 +342,7 @@ export class Game {
     if (ok) {
       sfx.success();
       c.celebrate = to === ACQUIS ? 2 : 1;
-      if (to === ACQUIS) this.hooks.onToast?.('✿ Carte acquise ! Bravo !');
+      if (to === ACQUIS) this.hooks.onToast?.(from === ACQUIS ? '✿ Toujours acquise ! Elle reviendra dans 45 jours' : '✿ Carte acquise ! Bravo !');
     } else sfx.retry();
     this.hooks.onReview?.(ok, c);
   }
@@ -454,10 +455,20 @@ export class Game {
     this.hooks.onZoom?.(null);
   }
 
+  /** Message quand on veut faire avancer une carte avant son jour de révision. */
+  private tooEarly(dueAt: number) {
+    this.hooks.onToast?.(`⏳ Pas si vite ! Cette carte se révise ${dueLabel(dueAt)}`);
+  }
+
   /** Réponse donnée avec les boutons (ou les flèches du clavier). */
   answerZoomed(ok: boolean) {
     const c = this.zoomed;
     if (!c || this.readOnly) return;
+    // « Je savais » n'est possible que le jour de la révision : sinon on sauterait les étapes
+    if (ok && !isDue(c.state)) {
+      this.tooEarly(c.state.dueAt);
+      return;
+    }
     this.zoomed = null;
     this.backdropTarget = 0;
     const from = c.state.box;

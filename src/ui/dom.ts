@@ -19,6 +19,8 @@ export function toast(msg: string) {
     toastBox = el('div', 'toasts');
     root().appendChild(toastBox);
   }
+  // le même message déjà affiché ne s'empile pas (touche → appuyée plusieurs fois…)
+  if ([...toastBox.children].some((n) => n.textContent === msg)) return;
   const t = el('div', 'toast');
   t.textContent = msg;
   toastBox.appendChild(t);

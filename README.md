@@ -18,6 +18,8 @@ npm run build    # version de production dans dist/
   puis se range d'elle-même. Chaque passage de séparation fait un petit « toc » et allume le compartiment survolé.
 - Règle de Leitner appliquée au dépôt : vers la droite = réussite (une boîte à la fois, la carte est
   recalée si on saute des boîtes), vers la gauche = retour en boîte 1 (ou recul d'une boîte, au choix du prof).
+  Une carte **n'avance que le jour de sa révision** : avant, elle reste dans sa boîte et l'appli indique
+  quand elle reviendra. Les cartes acquises ✿ reviennent tous les 45 jours pour vérifier qu'elles sont toujours sues.
 - Une carte tombée hors de la boîte **s'évapore** une fois immobile et revient dans son compartiment d'origine.
 - Clic/toucher sur une carte → elle s'agrandit devant l'écran. Retourner : touche **F** / **Espace**, clic sur la
   carte agrandie, ou clic sur le **coin corné**. Puis « ✓ Je savais » (→) ou « ✗ Pas encore » (←).

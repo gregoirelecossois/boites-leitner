@@ -1,6 +1,7 @@
 import { prefs } from '../data/prefs';
 // Interface de l'élève : bandeau, bouton « nouvelle carte », barre de la carte agrandie.
 import { COMPARTMENTS } from '../config';
+import { dueLabel, isDue } from '../data/leitner';
 import { repo } from '../data/repo';
 import { uid, type CardContent, type User } from '../data/types';
 import { sfx } from '../engine/audio';
@@ -150,6 +151,10 @@ export class StudentUi {
     const comp = COMPARTMENTS[c.state.box];
     const bar = el('div', 'zoom-bar');
     const ro = this.opts.readOnly;
+    // pas encore le jour de sa révision : on peut la relire, mais pas la faire avancer
+    const ok = isDue(c.state)
+      ? '<button class="btn ok" data-a="ok">✓ Je savais ! <kbd>→</kbd></button>'
+      : `<span class="wait">⏳ Elle avancera ${esc(dueLabel(c.state.dueAt))}</span>`;
     bar.innerHTML = `
       <div class="row"><span class="ask">Réfléchis… puis touche la carte pour la retourner</span></div>
       <div class="row">
@@ -157,7 +162,7 @@ export class StudentUi {
       </div>
       ${ro ? '' : `<div class="row answer">
         <button class="btn ko" data-a="ko">✗ Pas encore <kbd>←</kbd></button>
-        <button class="btn ok" data-a="ok">✓ Je savais ! <kbd>→</kbd></button>
+        ${ok}
       </div>`}`;
     bar.addEventListener('click', async (e) => {
       const b = (e.target as HTMLElement).closest('button');
