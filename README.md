@@ -68,7 +68,7 @@ npm run build    # version de production dans dist/
 3. **Export Quizlet ou Anki** (texte tabulé) : reconnu tel quel, ce qui permet de récupérer des listes existantes.
 4. **JSON** : `[{ "recto": "…", "verso": "…" }]`.
 
-Colonnes facultatives : `image_recto`, `image_verso` (adresse web d'une image), `tags`.
+Colonnes facultatives : `image_recto`, `image_verso` (adresse web d'une image, ou image embarquée `data:image/webp;base64,…`), `tags`.
 La première ligne d'en-tête est détectée automatiquement (recto/question/terme, verso/réponse/définition…).
 
 ## Organisation du code
