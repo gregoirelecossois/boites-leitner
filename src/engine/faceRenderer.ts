@@ -189,7 +189,8 @@ export function drawStroke(ctx: CanvasRenderingContext2D, el: StrokeEl, scale: n
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const out: string[] = [];
   for (const para of text.split('\n')) {
-    const words = para.split(/\s+/);
+    // on ne coupe pas sur les espaces insécables : « 20 000 Hz », « grave ? » restent entiers
+    const words = para.split(/[^\S  ]+/);
     let line = '';
     for (const w of words) {
       const test = line ? line + ' ' + w : w;
